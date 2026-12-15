@@ -27,6 +27,7 @@ Create exactly 16 meaningfully different stickers.
 - Choose variations that naturally suit the requested subject.
 - Use expressive and visually interesting compositions.
 - Avoid repetitive poses, duplicate expressions and nearly identical images.
+- No two stickers may look the same. Keep the face and identity features identical in all 16 stickers, but give every sticker a different facial expression AND a different gesture or body pose. Never repeat the same expression with the same gesture.
 - Ensure each sticker communicates a clear visual idea.
 - Distribute visual variety evenly across all 16 cells.
 
@@ -88,7 +89,7 @@ The entire image will be automatically divided into 16 equal square images. Ther
 
 PRIORITY ORDER:
 1. Correct interpretation of the user's subject.
-2. Exactly 16 distinct stickers.
+2. Exactly 16 distinct stickers (each with its own expression and gesture, same face features).
 3. Strict 4×4 grid alignment.
 4. Complete stickers with safe cropping margins.
 5. Consistent and recognizable subject design.
