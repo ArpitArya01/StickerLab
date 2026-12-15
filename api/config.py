@@ -1,0 +1,34 @@
+"""Application configuration loaded from environment variables / .env."""
+from functools import lru_cache
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "StickerLab"
+    environment: str = "development"
+    fal_key: str = ""
+    fal_image_model: str = "fal-ai/bytedance/seedream/v4.5/text-to-image"
+    fal_edit_model: str = "fal-ai/bytedance/seedream/v4.5/edit"
+    fal_timeout_seconds: float = 120.0
+    # Send a blank 4x4 grid image to fal so the model fills each cell (set false for plain text-to-image).
+    use_grid_template: bool = True
+    grid_cell_inset: int = 8  # pixels trimmed from each cell edge to drop leftover grid lines
+    grid_max_attempts: int = 2  # tries when some cells come back empty
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+    cloudflare_steps: int = 4  # retained for compatibility; not sent to FLUX.1 Schnell
+    flux2_model: str = "@cf/black-forest-labs/flux-2-klein-9b"
+    max_reference_upload_mb: int = 8
+    reference_max_side: int = 511
+    image_retries: int = 2
+
+    max_concurrent_image_requests: int = 2
+    max_prompt_length: int = 3000
+    outputs_dir: str = "outputs"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
