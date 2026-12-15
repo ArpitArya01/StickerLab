@@ -1,0 +1,1 @@
+"""StickerLab automated tests."""
