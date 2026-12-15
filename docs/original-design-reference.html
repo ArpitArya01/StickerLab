@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#674df0" />
+  <title>StickerLab — Make it. Cut it. Stick it.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f5f4f0;color:#17171b;font-family:"DM Sans",sans-serif}button,a{font:inherit}button{cursor:pointer}a{text-decoration:none;color:inherit}.site-header{height:68px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(20px,5vw,70px);border-bottom:1px solid #e8e6e0;position:sticky;top:0;z-index:20}.brand{display:flex;align-items:center;gap:10px;font-family:"Space Grotesk",sans-serif;font-size:16px;font-weight:700;letter-spacing:-.8px}.brand-mark{height:32px;width:32px;background:#674df0;color:#fff;border-radius:6px;display:grid;place-items:center;font-size:18px}.brand-accent{color:#674df0}.brand sup{font:700 8px "DM Sans";margin-left:2px}.desktop-nav{display:flex;gap:20px}.desktop-nav a,.text-button{font-size:11px;font-weight:700;color:#65646b}.desktop-nav a:hover,.text-button:hover{color:#674df0}.header-actions{display:flex;align-items:center;gap:20px}.text-button{border:0;background:none}.mobile-menu{display:none;border:0;background:none;font-size:22px}.button{border:0;display:inline-flex;align-items:center;justify-content:center;gap:12px;font-size:10px;font-weight:800;letter-spacing:.02em;border-radius:6px;padding:14px 19px;transition:.2s}.button-purple{background:#6247ed;color:#fff;box-shadow:4px 4px 0 #211b45}.button-purple:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 #211b45}.button-yellow{background:#ffe45e;color:#201b38;box-shadow:4px 4px 0 #241c4e}.button-yellow:hover{transform:translateY(-2px)}.button-ghost{border:1px solid #ffffff80;color:white}.button-ghost:hover{background:#ffffff18}.button-outline{background:transparent;border:1px solid #d8d6d0}.button-outline:hover{background:white}.hero{background:#674df0;color:#fff;position:relative;overflow:hidden;isolation:isolate}.hero:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.12;background-image:radial-gradient(#fff 1px,transparent 1px);background-size:17px 17px}.hero-inner{max-width:1250px;margin:auto;display:grid;grid-template-columns:1fr 1fr;min-height:525px}.hero-copy{padding:75px 20px 55px clamp(25px,6vw,85px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start}.eyebrow{font-size:9px;letter-spacing:.2em;font-weight:800;margin-bottom:17px}.eyebrow.light{color:#d7d0ff;display:flex;align-items:center;gap:10px}.eyebrow.light span{width:27px;height:2px;background:#ff9b59}.eyebrow.purple{color:#674df0}.hero h1{font:700 clamp(56px,7vw,84px)/.91 "Space Grotesk",sans-serif;letter-spacing:-.075em;margin:0}.hero h1 em{font-style:normal;color:#ffe45e}.hero-copy>p{max-width:375px;color:#e3defd;font-size:13px;line-height:1.9;margin:25px 0}.hero-actions{display:flex;gap:13px;flex-wrap:wrap}.hero-meta{display:flex;gap:22px;color:#d0c8ff;font-size:9px;font-weight:800;letter-spacing:.1em;margin-top:37px}.hero-visual{position:relative;min-height:440px;display:grid;place-items:center}.orbit{position:absolute;border:1px solid #ffffff35;border-radius:50%;aspect-ratio:1}.orbit-one{width:350px}.orbit-two{width:265px}.hero-sticker{position:absolute;width:160px;height:174px;border:5px solid #fff;border-radius:22px;box-shadow:0 18px 30px #17102635;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#29202a}.hero-sticker span{font-size:90px;line-height:1}.hero-sticker b{font-size:8px;letter-spacing:.2em;margin-top:10px}.orange-sticker{background:#ff9b75;left:12%;top:21%;transform:rotate(-12deg)}.yellow-sticker{background:#ffe45e;right:12%;top:13%;transform:rotate(12deg);width:145px;height:150px}.yellow-sticker span{font-size:75px}.green-sticker{background:#b7e7d0;left:28%;bottom:8%;transform:rotate(7deg);width:155px;height:145px}.green-sticker span{font-size:75px}.float{animation:float 5s ease-in-out infinite}.yellow-sticker{animation-delay:-2s}.green-sticker{animation-delay:-3.5s}@keyframes float{0%,100%{translate:0 0}50%{translate:0 -11px}}.spark{position:absolute;font-size:35px;color:#ffe45e}.spark-one{left:12%;top:12%}.spark-two{right:8%;bottom:18%;color:#ff9b59;font-size:50px}.spark-three{right:6%;top:47%;color:white}.visual-note{position:absolute;right:5%;top:9%;font-size:8px;line-height:1.7;letter-spacing:.18em;color:#ffffffa8;font-weight:800;writing-mode:vertical-rl}.ticker{background:#ffe45e;color:#211d31;padding:12px 0;overflow:hidden;font-size:9px;font-weight:900;letter-spacing:.18em;white-space:nowrap}.ticker div{width:max-content;animation:marquee 28s linear infinite}@keyframes marquee{to{transform:translateX(-50%)}}.section{padding:75px clamp(20px,6vw,85px)}.gallery-section{background:#f5f4f0}.section-heading{max-width:1100px;margin:0 auto 27px;display:flex;justify-content:space-between;align-items:end;gap:20px}.section h2{font:700 clamp(30px,4vw,43px)/1.08 "Space Grotesk",sans-serif;letter-spacing:-.06em;margin:0}.section-heading p,.tools-intro>p{font-size:12px;color:#77767c;margin:11px 0 0}.section-note{font-size:9px;font-weight:800;color:#999;letter-spacing:.1em}.filters{max-width:1100px;margin:0 auto 20px;display:flex;gap:8px;overflow-x:auto;padding-bottom:5px}.filter{border:1px solid #deddd8;border-radius:5px;padding:9px 13px;font-size:9px;font-weight:900;letter-spacing:.04em;background:transparent;color:#65646b;white-space:nowrap}.filter.active{background:#17171b;color:white;border-color:#17171b}.sticker-grid{max-width:1100px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:15px}.sticker-card{background:#fff;border:1px solid #e7e5df;border-radius:9px;overflow:hidden;text-align:left;padding:0;color:#17171b;transition:.22s}.sticker-card:hover{transform:translateY(-6px);box-shadow:0 15px 28px #2222}.art{height:155px;position:relative;display:grid;place-items:center;overflow:hidden}.art>span{font-size:95px;filter:drop-shadow(0 8px 7px #20202025)}.art small{position:absolute;font-size:8px;font-weight:900;letter-spacing:.15em}.art-orange{background:#ff9b75}.art-orange small{bottom:12px;left:13px}.art-purple{background:#b5a5fa}.art-purple>span{font:900 39px/.9 "Space Grotesk";letter-spacing:-3px;color:#2b205d;transform:rotate(-8deg)}.art-purple small{top:12px;right:13px;font-size:20px}.art-green{background:#b9dfc6}.art-green>span{font-size:110px;color:#266e50}.art-green small{top:12px;left:13px}.art-yellow{background:#f5df58}.art-yellow>span{color:#ef684d}.art-yellow small{bottom:12px;right:13px}.card-info{padding:12px}.card-info b,.card-info small{display:block}.card-info b{font-size:11px}.card-info small{font-size:8px;color:#999;margin-top:6px;letter-spacing:.1em;font-weight:800}.center{text-align:center;margin-top:28px}.tools-section{background:#fff}.tools-layout{max-width:1100px;margin:auto;display:grid;grid-template-columns:.8fr 1.2fr;gap:55px;align-items:center}.tools-intro h2{font-size:clamp(40px,5vw,58px)}.tools-intro>p{max-width:300px;line-height:1.8;margin-bottom:25px}.feature-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.feature{padding:23px;border-radius:8px;min-height:160px}.feature>span{font-size:24px}.feature h3{font-size:13px;margin:22px 0 7px}.feature p{font-size:10px;color:#6f6e73;line-height:1.7;margin:0}.feature-lilac{background:#f2efff}.feature-peach{background:#fff0e9}.feature-green{background:#eff8e9}.feature-yellow{background:#fff7d9}.process-section{background:#17171b;color:white}.light-purple{color:#b4a5ff}.process-section>h2{font-size:clamp(30px,4vw,43px)}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin:42px 0}.steps article{border-top:1px solid #ffffff35;padding-top:19px}.steps article>span{font-size:9px;color:#ffe45e;font-weight:900;letter-spacing:.12em}.steps h3{font:700 22px "Space Grotesk";margin:17px 0 9px}.steps p{font-size:11px;line-height:1.8;color:#aaa9b2;max-width:260px}.bottom-cta{background:#29282f;border-radius:8px;padding:24px 27px;display:flex;justify-content:space-between;align-items:center;gap:20px}.bottom-cta small{font-size:9px;color:#b4a5ff;font-weight:900;letter-spacing:.15em}.bottom-cta h3{font:700 22px "Space Grotesk";margin:7px 0 0}footer{padding:23px clamp(20px,5vw,70px);display:flex;align-items:center;justify-content:space-between;gap:20px;color:#777;font-size:8px;font-weight:800;letter-spacing:.1em}.footer-brand{color:#17171b}.modal{display:none;position:fixed;inset:0;background:#101018bb;z-index:90;align-items:center;justify-content:center;padding:18px}.modal.open{display:flex}.modal-box{position:relative;background:#fff;border-radius:12px;padding:27px;width:min(430px,100%);color:#17171b;box-shadow:0 25px 80px #0003}.modal-close{position:absolute;right:15px;top:12px;border:0;background:none;font-size:25px;color:#888}.modal-box h2{font:700 27px "Space Grotesk";letter-spacing:-1px;margin:7px 0 22px}.start-options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px}.start-option{border:1px solid #e3e1dc;background:#fff;border-radius:7px;padding:15px;text-align:left}.start-option:hover{background:#f4f1ff;border-color:#cfc5ff}.start-option span{display:block;font-size:23px;margin-bottom:12px}.start-option b,.start-option small{display:block}.start-option b{font-size:11px}.start-option small{font-size:9px;color:#888;margin-top:5px}.modal-box label{display:block;font-size:10px;font-weight:800;margin-bottom:8px}.modal-box input{width:100%;border:1px solid #ddd;padding:12px;border-radius:6px;font-size:11px;outline:none}.modal-box input:focus{border-color:#674df0}.full-width{width:100%;margin-top:12px}.modal-note{font-size:9px;color:#999;line-height:1.6;margin:15px 0 0}.preview-box{text-align:center}.preview-art{min-height:145px;display:grid;place-items:center;border-radius:8px;margin:15px 0;font-size:85px}.preview-box h2{margin:10px 0 5px}.preview-box p{font-size:11px;color:#888;margin:0 0 18px}.toast{position:fixed;z-index:110;bottom:22px;left:50%;transform:translateX(-50%);background:#17171b;color:#fff;padding:12px 18px;border-radius:6px;font-size:11px;opacity:0;pointer-events:none;transition:opacity .2s;box-shadow:0 8px 25px #0003;max-width:calc(100vw - 30px);text-align:center}
+@media(max-width:760px){.desktop-nav{gap:4px}.desktop-nav a{font-size:10px}.hero-inner{grid-template-columns:1fr}.hero-copy{padding:65px 25px 25px}.hero-visual{min-height:340px}.hero h1{font-size:65px}.hero-sticker{transform:scale(.85)}.section-heading{align-items:flex-start;flex-direction:column}.tools-layout{grid-template-columns:1fr;gap:35px}.sticker-grid{grid-template-columns:repeat(2,1fr)}.section{padding-top:58px;padding-bottom:58px}}
+@media(max-width:520px){.desktop-nav,.header-actions .text-button{display:none}.mobile-menu{display:block}.header-actions{margin-left:auto;margin-right:12px}.site-header{padding:0 15px}.hero h1{font-size:57px}.hero-visual{min-height:300px}.hero-sticker{width:130px;height:140px}.hero-sticker span{font-size:70px}.yellow-sticker{width:120px;height:130px}.yellow-sticker span{font-size:60px}.green-sticker{width:130px;height:125px}.green-sticker span{font-size:60px}.hero-meta{gap:12px;font-size:8px}.steps{grid-template-columns:1fr;gap:20px}.steps article{padding-top:15px}.bottom-cta{align-items:flex-start;flex-direction:column}.bottom-cta h3{font-size:20px}footer{flex-direction:column;align-items:flex-start}.feature{padding:17px;min-height:150px}.feature h3{font-size:12px}.art{height:125px}}
+
+</style>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="StickerLab home"><span class="brand-mark">S</span><span>STICKER<span class="brand-accent">LAB</span><sup>®</sup></span></a>
+    <nav class="desktop-nav" aria-label="Main navigation">
+      <a href="#gallery">Explore</a><a href="#tools">Creative tools</a><a href="#process">How it works</a>
+    </nav>
+    <div class="header-actions"><button class="text-button" id="signInBtn">Sign in</button><button class="button button-purple" data-open-creator>Launch studio <span>↗</span></button></div>
+    <button class="mobile-menu" id="mobileMenu" aria-label="Open menu">☰</button>
+  </header>
+
+  <main>
+    <section class="hero" id="top">
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <div class="eyebrow light"><span></span> THE STICKER CREATION PLATFORM</div>
+          <h1>Make it.<br>Cut it.<br><em>Stick it.</em></h1>
+          <p>From a random photo to a standout sticker. Create, customize and build your own visual universe.</p>
+          <div class="hero-actions">
+            <button class="button button-yellow" data-open-creator>CREATE YOUR FIRST STICKER <span>↗</span></button>
+            <a class="button button-ghost" href="#gallery">Explore designs ↓</a>
+          </div>
+          <div class="hero-meta"><span>01 / CREATE</span><span>02 / CUSTOMIZE</span><span>03 / SHARE</span></div>
+        </div>
+        <div class="hero-visual" aria-label="Sticker design examples">
+          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+          <div class="hero-sticker orange-sticker float"><span>🍊</span><b>GOOD ENERGY</b></div>
+          <div class="hero-sticker yellow-sticker float"><span>✳</span><b>MAKE MORE</b></div>
+          <div class="hero-sticker green-sticker float"><span>🍄</span><b>GROW YOUR WAY</b></div>
+          <span class="spark spark-one">✳</span><span class="spark spark-two">+</span><span class="spark spark-three">✦</span>
+          <div class="visual-note">CREATIVITY<br>UNLEASHED</div>
+        </div>
+      </div>
+      <div class="ticker"><div>CUT OUT YOUR WORLD ✳ CREATE WITHOUT LIMITS ✳ MAKE SOMETHING ORIGINAL ✳&nbsp; CUT OUT YOUR WORLD ✳ CREATE WITHOUT LIMITS ✳ MAKE SOMETHING ORIGINAL ✳</div></div>
+    </section>
+
+    <section class="section gallery-section" id="gallery">
+      <div class="section-heading">
+        <div><div class="eyebrow purple">THE CREATIVE INDEX / 001</div><h2>Find your visual language.</h2><p>A few starting points. Infinite possibilities.</p></div>
+        <span class="section-note">CURATED DESIGN COLLECTION — 2026</span>
+      </div>
+      <div class="filters" id="filters">
+        <button class="filter active" data-category="All">ALL DESIGNS</button>
+        <button class="filter" data-category="Graphic">GRAPHIC</button>
+        <button class="filter" data-category="Type">TYPOGRAPHY</button>
+        <button class="filter" data-category="Minimal">MINIMAL</button>
+        <button class="filter" data-category="Pop">POP ART</button>
+      </div>
+      <div class="sticker-grid" id="stickerGrid">
+        <button class="sticker-card" data-name="Orange Theory" data-symbol="🍊" data-category="Graphic" data-color="#ff9b75"><div class="art art-orange"><span>🍊</span><small>FRESH / 001</small></div><div class="card-info"><b>Orange Theory</b><small>GRAPHIC / FRUIT</small></div></button>
+        <button class="sticker-card" data-name="Make Waves" data-symbol="WAVE" data-category="Type" data-color="#b5a5fa"><div class="art art-purple"><span>MAKE<br>WAVES.</span><small>↗</small></div><div class="card-info"><b>Make Waves</b><small>TYPE / EXPRESSION</small></div></button>
+        <button class="sticker-card" data-name="Organic Form" data-symbol="✿" data-category="Minimal" data-color="#b9dfc6"><div class="art art-green"><span>✿</span><small>FORM / 003</small></div><div class="card-info"><b>Organic Form</b><small>MINIMAL / BOTANICAL</small></div></button>
+        <button class="sticker-card" data-name="Electric" data-symbol="⚡" data-category="Pop" data-color="#f5df58"><div class="art art-yellow"><span>⚡</span><small>POWER ON</small></div><div class="card-info"><b>Electric</b><small>POP / ENERGY</small></div></button>
+      </div>
+      <div class="center"><button class="button button-outline" id="showAllBtn">VIEW ALL DESIGNS ↗</button></div>
+    </section>
+
+    <section class="section tools-section" id="tools">
+      <div class="tools-layout">
+        <div class="tools-intro"><div class="eyebrow purple">BUILT FOR MAKING / 002</div><h2>Your ideas.<br>Your toolkit.</h2><p>Everything in one place, from the first cutout to the final export.</p><button class="button button-purple" data-open-creator>TRY THE STUDIO ↗</button></div>
+        <div class="feature-grid">
+          <article class="feature feature-lilac"><span>◩</span><h3>AI background removal</h3><p>Clean cutouts with edge refinement.</p></article>
+          <article class="feature feature-peach"><span>✳</span><h3>AI sticker generator</h3><p>Generate designs from text and images.</p></article>
+          <article class="feature feature-green"><span>▧</span><h3>Advanced editor</h3><p>Layers, text, outlines and effects.</p></article>
+          <article class="feature feature-yellow"><span>↗</span><h3>Export anywhere</h3><p>Transparent PNGs and sticker packs.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section process-section" id="process">
+      <div class="eyebrow light-purple">THE PROCESS / 003</div><h2>Three steps. One creative flow.</h2>
+      <div class="steps">
+        <article><span>01 — INPUT</span><h3>Bring your image.</h3><p>Upload a photo, import an image or start with a blank canvas.</p></article>
+        <article><span>02 — DESIGN</span><h3>Make it yours.</h3><p>Edit, decorate, add outlines and experiment with creative effects.</p></article>
+        <article><span>03 — EXPORT</span><h3>Put it out there.</h3><p>Download individual stickers or export your complete collection.</p></article>
+      </div>
+      <div class="bottom-cta"><div><small>READY WHEN YOU ARE</small><h3>Let's make something different.</h3></div><button class="button button-yellow" data-open-creator>OPEN THE STUDIO ↗</button></div>
+    </section>
+  </main>
+
+  <footer><a class="brand footer-brand" href="#top"><span class="brand-mark">S</span><span>STICKER<span class="brand-accent">LAB</span>®</span></a><span>DESIGNED FOR THE UNORDINARY.</span><span>ABOUT&nbsp; / &nbsp;SUPPORT&nbsp; / &nbsp;PRIVACY</span></footer>
+
+  <div class="modal" id="creatorModal" role="dialog" aria-modal="true" aria-labelledby="creatorTitle">
+    <div class="modal-box">
+      <button class="modal-close" data-close aria-label="Close">×</button>
+      <div class="eyebrow purple">STICKERLAB WORKSPACE</div><h2 id="creatorTitle">Start creating.</h2>
+      <div class="start-options">
+        <button class="start-option" id="uploadBtn"><span>↥</span><b>Upload image</b><small>Start with a photo</small></button>
+        <button class="start-option" id="blankBtn"><span>＋</span><b>Blank canvas</b><small>Create from scratch</small></button>
+      </div>
+      <label for="ideaInput">Describe your sticker idea</label><input id="ideaInput" placeholder="A retro sunset with bold typography...">
+      <button class="button button-purple full-width" id="ideaBtn">CONTINUE ↗</button>
+      <p class="modal-note">Frontend demo: connect an image editor and AI service to enable full creation.</p>
+    </div>
+  </div>
+  <div class="modal" id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+    <div class="modal-box preview-box">
+      <button class="modal-close" data-close aria-label="Close">×</button><div id="previewArtwork" class="preview-art">🍊</div><h2 id="previewTitle">Orange Theory</h2><p>Design preview</p><button class="button button-purple" id="useDesignBtn">USE THIS DESIGN ↗</button>
+    </div>
+  </div>
+  <input type="file" id="imageInput" accept="image/*" hidden>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+const creatorModal = $("#creatorModal");
+const previewModal = $("#previewModal");
+const toastElement = $("#toast");
+let toastTimer;
+let selectedDesign = "Orange Theory";
+
+function showToast(message) {
+  toastElement.textContent = message;
+  toastElement.style.opacity = "1";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastElement.style.opacity = "0"; }, 2400);
+}
+function openModal(modal) {
+  modal.classList.add("open");
+  const closeButton = $("[data-close]", modal);
+  if (closeButton) closeButton.focus();
+}
+function closeModals() {
+  $$(".modal").forEach(modal => modal.classList.remove("open"));
+}
+
+$$("[data-open-creator]").forEach(button => button.addEventListener("click", () => openModal(creatorModal)));
+$$("[data-close]").forEach(button => button.addEventListener("click", closeModals));
+$$(".modal").forEach(modal => modal.addEventListener("click", event => {
+  if (event.target === modal) closeModals();
+}));
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") closeModals();
+});
+
+$("#signInBtn").addEventListener("click", () => showToast("Sign-in will be available when accounts are connected."));
+$("#mobileMenu").addEventListener("click", () => {
+  const nav = $(".desktop-nav");
+  const isOpen = nav.dataset.open === "true";
+  nav.dataset.open = String(!isOpen);
+  nav.style.display = isOpen ? "" : "flex";
+  nav.style.position = isOpen ? "" : "absolute";
+  nav.style.top = "67px";
+  nav.style.left = "0";
+  nav.style.right = "0";
+  nav.style.padding = isOpen ? "" : "16px 22px";
+  nav.style.background = isOpen ? "" : "#fff";
+  nav.style.flexDirection = "column";
+  nav.style.boxShadow = isOpen ? "" : "0 12px 20px #0001";
+});
+
+$$(".filter").forEach(button => button.addEventListener("click", () => {
+  $$(".filter").forEach(item => item.classList.toggle("active", item === button));
+  const category = button.dataset.category;
+  $$(".sticker-card").forEach(card => {
+    card.hidden = category !== "All" && card.dataset.category !== category;
+  });
+}));
+
+$("#showAllBtn").addEventListener("click", () => {
+  const allButton = $('[data-category="All"]');
+  allButton.click();
+  showToast("Showing all designs.");
+});
+
+$$(".sticker-card").forEach(card => card.addEventListener("click", () => {
+  selectedDesign = card.dataset.name;
+  $("#previewTitle").textContent = selectedDesign;
+  const artwork = $("#previewArtwork");
+  artwork.textContent = card.dataset.symbol;
+  artwork.style.background = card.dataset.color;
+  artwork.style.color = "#202027";
+  openModal(previewModal);
+}));
+
+$("#useDesignBtn").addEventListener("click", () => {
+  closeModals();
+  showToast(`${selectedDesign} selected. Launch the studio to customize it.`);
+});
+
+$("#uploadBtn").addEventListener("click", () => $("#imageInput").click());
+$("#imageInput").addEventListener("change", event => {
+  const file = event.target.files[0];
+  if (file) {
+    closeModals();
+    showToast(`Image selected: ${file.name}`);
+  }
+});
+
+$("#blankBtn").addEventListener("click", () => {
+  closeModals();
+  showToast("Blank canvas selected. Your editor can open here.");
+});
+
+$("#ideaBtn").addEventListener("click", () => {
+  const idea = $("#ideaInput").value.trim();
+  if (!idea) {
+    showToast("Describe your sticker idea first.");
+    $("#ideaInput").focus();
+    return;
+  }
+  closeModals();
+  showToast(`Idea captured: ${idea.slice(0, 42)}${idea.length > 42 ? "…" : ""}`);
+});
+
+$("#ideaInput").addEventListener("keydown", event => {
+  if (event.key === "Enter") $("#ideaBtn").click();
+});
+
+</script>
+</body>
+</html>
