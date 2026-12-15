@@ -1,0 +1,25 @@
+# Secrets
+.env
+.env.*
+!.env.example
+**/.env
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+**/venv/
+**/.venv/
+
+# Generated images and archives
+api/outputs/*
+!api/outputs/.gitkeep
+outputs/*
+
+# Editor / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
