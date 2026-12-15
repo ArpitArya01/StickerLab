@@ -1,0 +1,138 @@
+"""Single-request sticker pack generation runner."""
+import logging
+from pathlib import Path
+from typing import Dict
+
+from config import Settings
+from models.job_models import StickerJob, StickerFailure
+from services.sticker_planner import create_sticker_plan
+from services.image_service import split_contact_sheet, empty_cells
+from services.image_provider import generate_pack_image, FAL_LABEL
+from services.fal_service import fal_is_configured
+from services.grid_template import make_grid_template
+from services.prompt_builder import build_contact_sheet_prompt
+from utils.file_utils import ensure_job_dir
+from utils.error_handler import IntegrationError
+
+logger = logging.getLogger("stickerlab.jobs")
+JOBS: Dict[str, StickerJob] = {}
+
+
+async def _generate_contact_sheet(job: StickerJob, settings: Settings) -> None:
+    """Make exactly one provider request, then split its 4x4 sheet locally."""
+    if job.plan is None:
+        raise RuntimeError("A validated plan is required before image generation.")
+
+    job_dir = ensure_job_dir(settings.outputs_dir, job.job_id)
+    job.current_step = "Sending one 4x4 sticker sheet request to the image provider"
+    job.message = "The image provider is generating one image containing all 16 stickers."
+    try:
+        # One image generation call for the complete pack (plus one retry if some cells come back empty).
+        reference_bytes = Path(job.reference_path).read_bytes() if job.reference_path and Path(job.reference_path).is_file() else None
+        grid_mode = settings.use_grid_template and fal_is_configured(settings)
+        grid_bytes = make_grid_template() if grid_mode else None
+        prompt = build_contact_sheet_prompt(job.plan, job.reference_mode, job.prompt, use_grid_template=grid_mode)
+        # If fal fails and Cloudflare takes over, it must not be told about a grid image it never receives.
+        fallback_prompt = build_contact_sheet_prompt(job.plan, job.reference_mode, job.prompt) if grid_mode else None
+        attempts = max(1, settings.grid_max_attempts) if grid_mode else 1
+        saved, blank = {}, []
+        for attempt in range(1, attempts + 1):
+            image_bytes, provider, notice = await generate_pack_image(
+                prompt, 0, settings, reference_bytes, job.reference_mode, grid_bytes, fallback_prompt
+            )
+            job.provider_used = provider
+            job.provider_notice = notice
+            job.current_step = "Splitting the image into 16 stickers"
+            inset = settings.grid_cell_inset if grid_mode and provider == FAL_LABEL else 0
+            saved = split_contact_sheet(image_bytes, job_dir, inset=inset)
+            blank = empty_cells(saved) if inset else []
+            if not blank or attempt == attempts:
+                break
+            logger.info("Job %s: cells %s came back empty; retrying (attempt %s of %s)", job.job_id, blank, attempt + 1, attempts)
+            job.current_step = "Some stickers were missing, trying once more"
+        if blank:
+            job.provider_notice = (job.provider_notice + " " if job.provider_notice else "") + f"Stickers {', '.join(map(str, blank))} came out blank. Use Regenerate on them."
+        job.image_paths = {number: str(path.resolve()) for number, path in saved.items()}
+        job.completed = len(job.image_paths)
+        job.failed = 0
+        job.failures = []
+        job.status = "completed"
+        job.message = "One generated image was split into all 16 stickers. Your pack is ready."
+        job.current_step = "Sticker pack completed"
+        logger.info("Job %s: one %s image split into %s stickers", job.job_id, provider, job.completed)
+    except Exception as exc:
+        user_message = (
+            exc.user_message if isinstance(exc, IntegrationError)
+            else "The 4x4 image could not be split. Please retry the sticker pack."
+        )
+        job.image_paths = {}
+        job.completed = 0
+        job.failed = 16
+        job.failures = [
+            StickerFailure(number=item.number, scene=item.scene, message=user_message)
+            for item in job.plan.stickers
+        ]
+        job.status = "failed"
+        job.message = "The single image request failed, so the 16-sticker pack could not be created. " + user_message
+        job.current_step = "Sticker pack generation failed"
+        logger.warning("Job %s contact-sheet generation failed (%s): %s", job.job_id, type(exc).__name__, str(exc))
+    finally:
+        if job.reference_path:
+            try:
+                Path(job.reference_path).unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove temporary reference image for job %s", job.job_id)
+            job.reference_path = None
+
+
+async def run_generation_job(job_id: str, settings: Settings) -> None:
+    """Plan a new job and generate one contact sheet for its 16 stickers."""
+    job = JOBS.get(job_id)
+    if job is None:
+        return
+    try:
+        job.status = "planning"
+        job.current_step = "Preparing your idea and planning 16 stickers"
+        job.message = "StickerLab is preparing the 16 sticker designs."
+        plan = create_sticker_plan(job.prompt)
+        job.plan = plan
+        if plan.clarification_required:
+            job.status = "clarification_required"
+            job.current_step = "Waiting for clarification"
+            job.message = plan.clarification_message
+            return
+        job.status = "processing"
+        job.current_step = "Generating one 4x4 image sheet"
+        await _generate_contact_sheet(job, settings)
+    except IntegrationError as exc:
+        job.status = "failed"
+        job.current_step = "Sticker pack preparation failed"
+        job.message = exc.user_message
+        logger.error("Job %s integration error: %s", job_id, type(exc).__name__)
+    except Exception as exc:
+        job.status = "failed"
+        job.current_step = "Generation failed"
+        job.message = "Something went wrong while creating this sticker pack. Please try again."
+        logger.exception("Unexpected error in job %s: %s", job_id, type(exc).__name__)
+    finally:
+        if job.reference_path:
+            try:
+                Path(job.reference_path).unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove temporary reference image for job %s", job.job_id)
+            job.reference_path = None
+
+
+async def retry_failed_generation_job(job_id: str, settings: Settings) -> None:
+    """Retry the entire sheet because all 16 stickers come from one provider image."""
+    job = JOBS.get(job_id)
+    if job is None or job.plan is None:
+        return
+    job.status = "processing"
+    job.failed = 0
+    job.failures = []
+    job.completed = 0
+    job.image_paths = {}
+    job.current_step = "Regenerating the complete 4x4 sheet"
+    job.message = "Retrying one image request for the complete 16-sticker pack."
+    await _generate_contact_sheet(job, settings)
