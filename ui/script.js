@@ -29,9 +29,24 @@ function closeModals() {
   $$(".modal").forEach(modal => modal.classList.remove("open"));
 }
 
+// Pac-Man loading screen: shown while the pack is being made, removed (and stopped) when done.
+function setLoading(on) {
+  const box = $("#loadingScreen");
+  const frame = $("#loadingFrame");
+  if (!box || !frame) return;
+  if (on) {
+    if (!frame.getAttribute("src")) frame.setAttribute("src", "/static/loading-pacman.html");
+    box.hidden = false;
+  } else {
+    box.hidden = true;
+    frame.removeAttribute("src");
+  }
+}
+
 function showWorkspace(prompt) {
   const workspace = $("#workspace");
   workspace.hidden = false;
+  setLoading(true);
   $("#workspacePrompt").textContent = `“${prompt}”`;
   $("#workspaceTitle").textContent = "Your sticker pack is on its way.";
   $("#jobStateBadge").textContent = "QUEUED";
@@ -194,6 +209,7 @@ function renderStatus(data) {
   if (retryButton) retryButton.hidden = !(failed > 0 && ["partially_completed", "failed"].includes(data.status));
 
   const state = data.status;
+  setLoading(["queued", "planning", "processing"].includes(state));
   if (state === "completed") {
     $("#workspaceTitle").textContent = "Sixteen stickers. Ready to stick.";
   } else if (state === "partially_completed") {
@@ -266,6 +282,7 @@ async function pollJob(jobId) {
     }
     await sleep(1800);
   }
+  if (activeJobId === jobId) setLoading(false);
 }
 
 async function startGeneration() {
@@ -276,7 +293,7 @@ async function startGeneration() {
     return;
   }
   if (prompt.length > 3000) {
-    showToast("Keep your prompt under 1,800 characters.");
+    showToast("Keep your prompt under 3,000 characters.");
     return;
   }
 
@@ -441,6 +458,7 @@ $("#retryFailedButton").addEventListener("click", async () => {
 
 $("#newPackButton").addEventListener("click", () => {
   activeJobId = null;
+  setLoading(false);
   ideaInput.value = "";
   referenceInput.value = "";
   $("#referencePreview").hidden = true;
