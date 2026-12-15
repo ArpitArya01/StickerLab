@@ -52,6 +52,21 @@ function showWorkspace(prompt) {
   workspace.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+function makeLoader() {
+  // Looping circle animation shown inside a sticker tile while it waits to be generated.
+  const video = document.createElement("video");
+  video.className = "pending-video";
+  video.src = "/static/loading-circle.mp4";
+  video.autoplay = true;
+  video.loop = true;
+  video.muted = true;
+  video.defaultMuted = true;
+  video.playsInline = true;
+  video.setAttribute("aria-hidden", "true");
+  video.tabIndex = -1;
+  return video;
+}
+
 function renderPendingCards() {
   const grid = $("#resultsGrid");
   grid.replaceChildren();
@@ -63,9 +78,7 @@ function renderPendingCards() {
     art.className = "art generated-art pending-art";
     const numberLabel = document.createElement("small");
     numberLabel.textContent = `STICKER / ${String(number).padStart(2, "0")}`;
-    const pendingText = document.createElement("span");
-    pendingText.className = "pending-symbol";
-    pendingText.textContent = "✳";
+    const pendingText = makeLoader();
     art.append(numberLabel, pendingText);
     const info = document.createElement("div");
     info.className = "card-info";
@@ -137,9 +150,14 @@ function setStickerTileState(number, state, detail = "") {
   art.replaceChildren();
   const label = document.createElement("small");
   label.textContent = `STICKER / ${String(number).padStart(2, "0")}`;
-  const symbol = document.createElement("span");
-  symbol.className = "pending-symbol";
-  symbol.textContent = state === "failed" ? "!" : "✳";
+  let symbol;
+  if (state === "failed") {
+    symbol = document.createElement("span");
+    symbol.className = "pending-symbol";
+    symbol.textContent = "!";
+  } else {
+    symbol = makeLoader();
+  }
   art.append(label, symbol);
 
   const info = $(".card-info", card);
