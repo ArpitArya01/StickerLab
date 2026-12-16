@@ -76,9 +76,23 @@ def _status_response(job) -> JobStatusResponse:
     )
 
 
+def _settings_for_request(request: Request):
+    """Use a browser-supplied fal.ai key for this request only, without saving it."""
+    settings = get_settings()
+    user_key = request.headers.get("x-fal-key", "").strip()
+    if len(user_key) > 512:
+        raise HTTPException(status_code=422, detail="The fal.ai API key is too long.")
+    return settings.model_copy(update={"fal_key": user_key}) if user_key else settings
+
+
 @app.get("/", include_in_schema=False)
 async def homepage():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/create", include_in_schema=False)
+async def create_page():
+    return FileResponse(STATIC_DIR / "create.html")
 
 
 @app.get("/api/health")
@@ -98,8 +112,8 @@ async def health():
 
 @app.post("/api/generate", response_model=GenerateResponse, status_code=202)
 async def generate(request: Request, background_tasks: BackgroundTasks):
-    """Accept JSON or multipart form data with an optional reference photo."""
-    settings = get_settings()
+    """Accept JSON or multipart form data with an optional reference photo and user API key."""
+    settings = _settings_for_request(request)
     reference_upload, reference_mode = None, "none"
     if "multipart/form-data" in request.headers.get("content-type", ""):
         form = await request.form()
@@ -116,7 +130,7 @@ async def generate(request: Request, background_tasks: BackgroundTasks):
     if len(prompt) > settings.max_prompt_length: raise HTTPException(status_code=422, detail=f"Prompt must be {settings.max_prompt_length} characters or fewer.")
     missing = missing_provider_settings(settings)
     if missing:
-        raise HTTPException(status_code=503, detail="Missing server configuration: " + " and ".join(missing) + ". Add them to your .env file and restart StickerLab.")
+        raise HTTPException(status_code=503, detail="Missing server configuration: " + " and ".join(missing) + ". Add your fal.ai key on the Create page, or add FAL_KEY to .env and restart StickerLab.")
     if reference_mode not in {"none", "same_character", "style_reference"}: raise HTTPException(status_code=422, detail="Choose Same Character or Style Reference for the photo mode.")
     if reference_upload and reference_mode == "none": reference_mode = "same_character"
     if not reference_upload: reference_mode = "none"
@@ -138,7 +152,7 @@ async def generate(request: Request, background_tasks: BackgroundTasks):
 
 
 @app.post("/api/retry/{job_id}", response_model=GenerateResponse, status_code=202)
-async def retry_failed(job_id: str, background_tasks: BackgroundTasks):
+async def retry_failed(job_id: str, request: Request, background_tasks: BackgroundTasks):
     """Retry only failed images from a previously planned pack."""
     job = _get_job_or_404(job_id)
     if job.status in {"queued", "planning", "processing"}:
@@ -148,12 +162,12 @@ async def retry_failed(job_id: str, background_tasks: BackgroundTasks):
     if not job.failures:
         raise HTTPException(status_code=409, detail="There are no failed stickers to retry.")
 
-    settings = get_settings()
+    settings = _settings_for_request(request)
     missing = missing_provider_settings(settings)
     if missing:
         raise HTTPException(
             status_code=503,
-            detail="Missing server configuration: " + " and ".join(missing) + ". Add them to your .env file and restart StickerLab.",
+            detail="Missing server configuration: " + " and ".join(missing) + ". Add your fal.ai key on the Create page, or add FAL_KEY to .env.",
         )
     job.status = "processing"
     job.current_step = "Retrying failed stickers"
@@ -207,13 +221,14 @@ async def download_sticker(job_id: str, sticker_number: int):
 
 
 @app.post("/api/regenerate/{job_id}/{sticker_number}")
-async def regenerate_one_sticker(job_id: str, sticker_number: int):
+async def regenerate_one_sticker(job_id: str, sticker_number: int, request: Request):
     """Regenerate one selected sticker using text-only FLUX.1 Schnell."""
     if sticker_number < 1 or sticker_number > 16: raise HTTPException(status_code=404, detail="Sticker number must be from 1 to 16.")
     job = _get_job_or_404(job_id)
     if not job.plan or sticker_number not in job.image_paths: raise HTTPException(status_code=409, detail="This sticker is not ready to regenerate.")
     item = next((entry for entry in job.plan.stickers if entry.number == sticker_number), None)
     if item is None: raise HTTPException(status_code=404, detail="Sticker plan entry was not found.")
+    settings = _settings_for_request(request)
     try:
         prompt = build_generation_prompt(job.plan, item)
         if job.reference_mode in {"same_character", "style_reference"}:
@@ -224,12 +239,12 @@ async def regenerate_one_sticker(job_id: str, sticker_number: int):
             reference_bytes = Path(reference_path).read_bytes() if reference_path and Path(reference_path).is_file() else None
             if reference_bytes:
                 prompt = "Use reference image 0 to preserve the existing sticker character and visual style. Create one standalone sticker only. " + prompt
-                image_bytes, provider, _notice = await generate_pack_image(prompt, sticker_number, get_settings(), reference_bytes, "same_character")
+                image_bytes, provider, _notice = await generate_pack_image(prompt, sticker_number, settings, reference_bytes, "same_character")
             else:
-                image_bytes = await generate_image_bytes(prompt, sticker_number, get_settings())
+                image_bytes = await generate_image_bytes(prompt, sticker_number, settings)
                 provider = "the image provider"
         else:
-            image_bytes = await generate_image_bytes(prompt, sticker_number, get_settings())
+            image_bytes = await generate_image_bytes(prompt, sticker_number, settings)
             provider = "the image provider"
         save_sticker_png(image_bytes, job.image_paths[sticker_number])
         return {"success": True, "number": sticker_number, "image_url": f"/outputs/{job_id}/{sticker_filename(sticker_number)}?v={uuid.uuid4().hex}", "message": f"Sticker regenerated with {provider}."}

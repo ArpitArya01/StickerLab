@@ -1,156 +1,140 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#674df0" />
-  <title>StickerLab — Make it. Cut it. Stick it.</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#6747d9">
+  <meta name="description" content="StickerLab turns one idea into a pack of 16 stickers.">
+  <title>StickerLab — Turn anything into a sticker</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="#top" aria-label="StickerLab home"><span class="brand-mark">S</span><span>STICKER<span class="brand-accent">LAB</span><sup>®</sup></span></a>
-    <nav class="desktop-nav" aria-label="Main navigation">
-      <a href="#gallery">Explore</a><a href="#tools">Creative tools</a><a href="#process">How it works</a>
-    </nav>
-    <div class="header-actions"><button class="text-button" id="signInBtn">Sign in</button><button class="button button-purple" data-open-creator>Launch studio <span>↗</span></button></div>
-    <button class="mobile-menu" id="mobileMenu" aria-label="Open menu">☰</button>
-  </header>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="/" aria-label="StickerLab home">
+        <span class="brand-mark">S</span>
+        <span>StickerLab</span>
+      </a>
+      <nav class="side-nav" aria-label="Main navigation">
+        <a class="nav-item active" href="/" aria-current="page"><svg class="icon"><use href="/static/icons.svg#i-home"></use></svg>Home</a>
+        <button class="nav-item" type="button" data-soon="Explore is not available in this demo yet."><svg class="icon"><use href="/static/icons.svg#i-compass"></use></svg>Explore</button>
+        <a class="nav-item" href="/create"><svg class="icon"><use href="/static/icons.svg#i-create"></use></svg>Create</a>
+        <button class="nav-item" type="button" data-soon="Editing Studio is not available in this demo yet."><svg class="icon"><use href="/static/icons.svg#i-edit"></use></svg>Edit</button>
+        <button class="nav-item" type="button" data-soon="My Gallery is not available in this demo yet."><svg class="icon"><use href="/static/icons.svg#i-gallery"></use></svg>My Gallery</button>
+        <button class="nav-item" type="button" data-soon="Favorites is not available in this demo yet."><svg class="icon"><use href="/static/icons.svg#i-heart"></use></svg>Favorites</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="pro-card">
+          <span class="pro-icon"><svg class="icon"><use href="/static/icons.svg#i-crown"></use></svg></span>
+          <b>Pro Plan</b>
+          <p>Unlock more features &amp; more!</p>
+          <button type="button" data-soon="Pro plans are not available in this demo.">Upgrade <span>→</span></button>
+        </div>
+        <div class="user-mini"><span class="avatar">SL</span><span><b>Local creator</b><small>Free workspace</small></span></div>
+      </div>
+    </aside>
+    <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="Close navigation"></button>
 
-  <main>
-    <section class="hero" id="top">
-      <div class="hero-inner">
-        <div class="hero-copy">
-          <div class="eyebrow light"><span></span> THE STICKER CREATION PLATFORM</div>
-          <h1>Make it.<br>Cut it.<br><em>Stick it.</em></h1>
-          <p>From a random photo to a standout sticker. Create, customize and build your own visual universe.</p>
-          <div class="hero-actions">
-            <button class="button button-yellow" data-open-creator>CREATE YOUR FIRST STICKER <span>↗</span></button>
-            <a class="button button-ghost" href="#gallery">Explore designs ↓</a>
+    <div class="app-main">
+      <header class="topbar">
+        <button class="icon-button menu-button" id="menuButton" type="button" aria-label="Open navigation"><svg class="icon"><use href="/static/icons.svg#i-menu"></use></svg></button>
+        <form class="search-box" id="searchForm" role="search">
+          <svg class="icon"><use href="/static/icons.svg#i-search"></use></svg>
+          <input type="search" id="searchInput" placeholder="Search stickers..." aria-label="Search stickers">
+        </form>
+        <div class="topbar-actions">
+          <button class="icon-button" type="button" aria-label="Notifications" data-soon="Notifications are not available in this demo yet."><svg class="icon"><use href="/static/icons.svg#i-bell"></use></svg></button>
+          <a class="button button-primary top-create" href="/create"><svg class="icon"><use href="/static/icons.svg#i-create"></use></svg><span>Create</span></a>
+          <span class="avatar top-avatar" aria-label="Local creator">SL</span>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <section class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow">CREATE · EXPLORE · SHARE</p>
+            <h1>Turn anything<br>into a <em>sticker.</em></h1>
+            <p class="hero-description">Create, edit and share stickers with the StickerLab community. Turn one idea into a pack of 16 in seconds.</p>
+            <div class="hero-buttons">
+              <a class="button button-primary button-large" href="/create">Create Sticker <svg class="icon"><use href="/static/icons.svg#i-arrow"></use></svg></a>
+              <button class="button button-secondary button-large" type="button" data-soon="Explore is not available in this demo yet.">Explore Gallery</button>
+            </div>
+            <div class="hero-proof"><span class="proof-avatars"><i>🐼</i><i>🐸</i><i>🐱</i></span><span><b>Made for your imagination</b><small>One prompt. Sixteen stickers.</small></span></div>
           </div>
-          <div class="hero-meta"><span>01 / CREATE</span><span>02 / CUSTOMIZE</span><span>03 / SHARE</span></div>
-        </div>
-        <div class="hero-visual" aria-label="Sticker design examples">
-          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
-          <div class="hero-sticker orange-sticker float"><span>🍊</span><b>GOOD ENERGY</b></div>
-          <div class="hero-sticker yellow-sticker float"><span>✳</span><b>MAKE MORE</b></div>
-          <div class="hero-sticker green-sticker float"><span>🍄</span><b>GROW YOUR WAY</b></div>
-          <span class="spark spark-one">✳</span><span class="spark spark-two">+</span><span class="spark spark-three">✦</span>
-          <div class="visual-note">CREATIVITY<br>UNLEASHED</div>
-        </div>
-      </div>
-      <div class="ticker"><div>CUT OUT YOUR WORLD ✳ CREATE WITHOUT LIMITS ✳ MAKE SOMETHING ORIGINAL ✳&nbsp; CUT OUT YOUR WORLD ✳ CREATE WITHOUT LIMITS ✳ MAKE SOMETHING ORIGINAL ✳</div></div>
-    </section>
+          <div class="hero-visual" aria-label="Colorful sticker examples">
+            <div class="hero-blob"></div>
+            <span class="hero-spark spark-one">✦</span><span class="hero-spark spark-two">✳</span>
+            <div class="demo-sticker demo-one"><span>🐼</span><b>STAY COOL</b></div>
+            <div class="demo-sticker demo-two"><span>🌵</span><b>GOOD VIBES</b></div>
+            <div class="demo-sticker demo-three"><span>😺</span><b>HELLO!</b></div>
+            <div class="hero-note"><svg class="icon"><use href="/static/icons.svg#i-create"></use></svg><span><b>AI magic</b><small>Made by you</small></span></div>
+          </div>
+        </section>
 
-    <section class="section gallery-section" id="gallery">
-      <div class="section-heading">
-        <div><div class="eyebrow purple">THE CREATIVE INDEX / 001</div><h2>Find your visual language.</h2><p>A few starting points. Infinite possibilities.</p></div>
-        <span class="section-note">CURATED DESIGN COLLECTION — 2026</span>
-      </div>
-      <div class="filters" id="filters">
-        <button class="filter active" data-category="All">ALL DESIGNS</button>
-        <button class="filter" data-category="Graphic">GRAPHIC</button>
-        <button class="filter" data-category="Type">TYPOGRAPHY</button>
-        <button class="filter" data-category="Minimal">MINIMAL</button>
-        <button class="filter" data-category="Pop">POP ART</button>
-      </div>
-      <div class="sticker-grid" id="stickerGrid">
-        <button class="sticker-card" data-name="Orange Theory" data-symbol="🍊" data-category="Graphic" data-color="#ff9b75"><div class="art art-orange"><span>🍊</span><small>FRESH / 001</small></div><div class="card-info"><b>Orange Theory</b><small>GRAPHIC / FRUIT</small></div></button>
-        <button class="sticker-card" data-name="Make Waves" data-symbol="WAVE" data-category="Type" data-color="#b5a5fa"><div class="art art-purple"><span>MAKE<br>WAVES.</span><small>↗</small></div><div class="card-info"><b>Make Waves</b><small>TYPE / EXPRESSION</small></div></button>
-        <button class="sticker-card" data-name="Organic Form" data-symbol="✿" data-category="Minimal" data-color="#b9dfc6"><div class="art art-green"><span>✿</span><small>FORM / 003</small></div><div class="card-info"><b>Organic Form</b><small>MINIMAL / BOTANICAL</small></div></button>
-        <button class="sticker-card" data-name="Electric" data-symbol="⚡" data-category="Pop" data-color="#f5df58"><div class="art art-yellow"><span>⚡</span><small>POWER ON</small></div><div class="card-info"><b>Electric</b><small>POP / ENERGY</small></div></button>
-      </div>
-      <div class="center"><button class="button button-outline" id="showAllBtn">VIEW ALL DESIGNS ↗</button></div>
-    </section>
+        <section class="studio-section" aria-labelledby="studioTitle">
+          <div class="section-heading">
+            <div><p class="eyebrow purple">YOUR CREATIVE SPACE</p><h2 id="studioTitle">What will you make today?</h2></div>
+          </div>
+          <div class="studio-grid">
+            <a class="studio-card" href="/create">
+              <span class="studio-icon purple-icon"><svg class="icon"><use href="/static/icons.svg#i-create"></use></svg></span>
+              <span class="studio-arrow"><svg class="icon"><use href="/static/icons.svg#i-arrow"></use></svg></span>
+              <b>Creation Studio</b><p>Turn images or text into stickers.</p>
+            </a>
+            <button class="studio-card" type="button" data-soon="Editing Studio is not available in this demo yet.">
+              <span class="studio-icon pink-icon"><svg class="icon"><use href="/static/icons.svg#i-edit"></use></svg></span>
+              <span class="studio-arrow"><svg class="icon"><use href="/static/icons.svg#i-arrow"></use></svg></span>
+              <b>Editing Studio</b><p>Customize with powerful tools.</p>
+            </button>
+            <button class="studio-card" type="button" data-soon="My Gallery is not available in this demo yet.">
+              <span class="studio-icon green-icon"><svg class="icon"><use href="/static/icons.svg#i-folder"></use></svg></span>
+              <span class="studio-arrow"><svg class="icon"><use href="/static/icons.svg#i-arrow"></use></svg></span>
+              <b>User Gallery</b><p>Showcase your creations.</p>
+            </button>
+            <button class="studio-card" type="button" data-soon="The public gallery is not available in this demo yet.">
+              <span class="studio-icon orange-icon"><svg class="icon"><use href="/static/icons.svg#i-users"></use></svg></span>
+              <span class="studio-arrow"><svg class="icon"><use href="/static/icons.svg#i-arrow"></use></svg></span>
+              <b>Public Gallery</b><p>Discover amazing stickers.</p>
+            </button>
+          </div>
+        </section>
 
-    <section class="section tools-section" id="tools">
-      <div class="tools-layout">
-        <div class="tools-intro"><div class="eyebrow purple">BUILT FOR MAKING / 002</div><h2>Your ideas.<br>Your toolkit.</h2><p>Everything in one place, from the first cutout to the final export.</p><button class="button button-purple" data-open-creator>TRY THE STUDIO ↗</button></div>
-        <div class="feature-grid">
-          <article class="feature feature-lilac"><span>◩</span><h3>Consistent character planning</h3><p>Keep the same character, visual style and palette across the pack.</p></article>
-          <article class="feature feature-peach"><span>✳</span><h3>One prompt. 16 stickers.</h3><p>A built-in planner turns one idea into 16 individual image-generation prompts.</p></article>
-          <article class="feature feature-green"><span>▧</span><h3>Live generation progress</h3><p>Watch each successful sticker appear in the gallery as it finishes.</p></article>
-          <article class="feature feature-yellow"><span>↗</span><h3>PNG + ZIP exports</h3><p>Download each sticker separately or collect successful images in one ZIP.</p></article>
-        </div>
-      </div>
-    </section>
-
-    <section class="section process-section" id="process">
-      <div class="eyebrow light-purple">THE PROCESS / 003</div><h2>Three steps. One creative flow.</h2>
-      <div class="steps">
-        <article><span>01 — INPUT</span><h3>Describe your idea.</h3><p>Write one natural-language prompt. You can also describe your own scenes and moods, like "1. sleeping, 2. angry, 3. eating pizza". Anything you do not describe is chosen for you.</p></article>
-        <article><span>02 — DESIGN</span><h3>Let the planner prepare the set.</h3><p>A local planner prepares 16 varied scenes while keeping the same character and overall art direction.</p></article>
-        <article><span>03 — EXPORT</span><h3>Download your pack.</h3><p>Save each PNG or download all successfully generated stickers in a ZIP archive.</p></article>
-      </div>
-      <div class="bottom-cta"><div><small>READY WHEN YOU ARE</small><h3>Let's make something different.</h3></div><button class="button button-yellow" data-open-creator>OPEN THE STUDIO ↗</button></div>
-    </section>
-
-    <section class="section workspace-section" id="workspace" hidden>
-      <div class="workspace-shell">
-        <div class="workspace-topline">
-          <span class="eyebrow purple">STICKERLAB WORKSPACE / LIVE GENERATION</span>
-          <span class="job-badge" id="jobStateBadge">QUEUED</span>
-        </div>
-        <h2 id="workspaceTitle">Your sticker pack is on its way.</h2>
-        <p class="workspace-prompt" id="workspacePrompt"></p>
-        <div class="progress-track" role="progressbar" aria-label="Successful sticker generation progress" aria-valuemin="0" aria-valuemax="16" aria-valuenow="0" id="progressTrack">
-          <div class="progress-fill" id="progressFill"></div>
-        </div>
-        <div class="progress-facts">
-          <strong id="progressCount">0 / 16</strong>
-          <span><b id="successCount">0</b> completed</span>
-          <span><b id="failedCount">0</b> failed</span>
-          <span><b id="remainingCount">16</b> remaining</span>
-        </div>
-        <p class="job-message" id="jobMessage" role="status" aria-live="polite">Preparing your generation job…</p>
-        <details class="plan-panel" id="planPanel" hidden>
-          <summary>VIEW THE 16-SCENE PLAN</summary>
-          <div class="plan-summary" id="planSummary"></div>
-          <ol class="plan-list" id="planList"></ol>
-        </details>
-        <div class="result-toolbar">
-          <div><div class="eyebrow purple">YOUR COLLECTION / 016</div><h3>Sticker gallery.</h3><div class="editor-controls"><label>Outline <select id="outlineColor"><option value="#ffffff">White</option><option value="#202027">Black</option><option value="#f2b84b">Yellow</option><option value="#a78bfa">Violet</option><option value="#fb8d72">Coral</option></select></label><label>Thickness <input id="outlineWidth" type="range" min="0" max="12" value="3"></label><span id="outlineValue">3 px</span></div></div>
-          <a class="button button-purple zip-button" id="downloadZip" href="#" hidden>DOWNLOAD ZIP ↗</a>
-          <a class="button button-purple zip-button" id="downloadWa" href="#" hidden>WHATSAPP PACK</a>
-        </div>
-        <div class="sticker-grid generated-grid" id="resultsGrid"></div>
-        <div class="failed-list" id="failedList"></div>
-        <div class="workspace-bottom workspace-actions"><button class="button button-outline" id="retryFailedButton" hidden>RETRY FAILED STICKERS ↻</button><button class="button button-outline" id="newPackButton">CREATE ANOTHER PACK ↗</button></div>
-      </div>
-    </section>
-
-  </main>
-
-  <footer><a class="brand footer-brand" href="#top"><span class="brand-mark">S</span><span>STICKER<span class="brand-accent">LAB</span>®</span></a><span>DESIGNED FOR THE UNORDINARY.</span><span>ABOUT&nbsp; / &nbsp;SUPPORT&nbsp; / &nbsp;PRIVACY</span></footer>
-
-  <div class="modal" id="creatorModal" role="dialog" aria-modal="true" aria-labelledby="creatorTitle">
-    <div class="modal-box creator-box">
-      <button class="modal-close" data-close aria-label="Close">×</button>
-      <div class="eyebrow purple">STICKERLAB WORKSPACE</div><h2 id="creatorTitle">One idea. Sixteen stickers.</h2>
-      <p class="creator-intro">One idea in. Sixteen individual stickers out. Your character and art style stay consistent across the pack.</p>
-      <label for="ideaInput">Describe your sticker pack</label>
-      <textarea id="ideaInput" rows="5" maxlength="3000" placeholder="A cute little monkey in a yellow hoodie. Optional: write your own scenes and moods, e.g. 1. angry, 2. sleepy, 3. eating pizza..."></textarea>
-      <div class="prompt-meta"><span>Be specific about character, style and any must-have scenes.</span><span id="promptCount">0 / 3000</span></div>
-      <div class="reference-box">
-        <div class="reference-heading"><div><b>Use a reference photo</b><small>Optional — skip it to generate from text only.</small></div><span class="optional-pill">OPTIONAL</span></div>
-        <div class="reference-options"><label><input type="radio" name="referenceMode" value="same_character" checked> Same character</label><label><input type="radio" name="referenceMode" value="style_reference"> Style reference</label></div>
-        <label class="upload-drop" for="referencePhoto"><span class="upload-icon">＋</span><b>Choose a photo</b><small>JPG, PNG or WEBP · up to 8 MB</small></label>
-        <input id="referencePhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-        <div class="reference-preview" id="referencePreview" hidden><img id="referencePreviewImage" alt="Selected reference photo"><div><b id="referenceFileName">Reference photo</b><small>Used only for this generation and deleted after processing.</small><button type="button" class="text-button" id="removeReference">Remove photo</button></div></div>
-      </div>
-      <button class="button button-purple full-width" id="ideaBtn">GENERATE 16 STICKERS ↗</button>
-      <p class="modal-note">Your fal.ai key stays in the server's local .env file. Packs are generated with Seedream 4.5 on fal.ai.</p>
+        <section class="trending-section" aria-labelledby="trendingTitle">
+          <div class="section-heading inline-heading">
+            <div><p class="eyebrow purple">FRESH FROM THE COMMUNITY</p><h2 id="trendingTitle">Trending Stickers</h2></div>
+            <button class="text-link" type="button" data-soon="Explore is not available in this demo yet.">View all <span>→</span></button>
+          </div>
+          <div class="trending-grid">
+            <button class="trend-card" type="button" data-soon="Sticker previews are not available in this demo.">
+              <span class="trend-art art-lilac">🐸<small>PEACE</small></span>
+              <span class="trend-meta"><span class="trend-user"><i>🐸</i><b>@frogfriend</b></span><span>♡ 9.8K</span></span>
+            </button>
+            <button class="trend-card" type="button" data-soon="Sticker previews are not available in this demo.">
+              <span class="trend-art art-peach">👻<small>BOO!</small></span>
+              <span class="trend-meta"><span class="trend-user"><i>👻</i><b>@ghostclub</b></span><span>♡ 11.2K</span></span>
+            </button>
+            <button class="trend-card" type="button" data-soon="Sticker previews are not available in this demo.">
+              <span class="trend-art art-green">🌵<small>GOOD VIBES</small></span>
+              <span class="trend-meta"><span class="trend-user"><i>🌵</i><b>@plantpal</b></span><span>♡ 14.7K</span></span>
+            </button>
+            <button class="trend-card" type="button" data-soon="Sticker previews are not available in this demo.">
+              <span class="trend-art art-blue">🐳<small>BE KIND</small></span>
+              <span class="trend-meta"><span class="trend-user"><i>🐳</i><b>@oceanart</b></span><span>♡ 8.3K</span></span>
+            </button>
+            <button class="trend-card" type="button" data-soon="Sticker previews are not available in this demo.">
+              <span class="trend-art art-yellow">🐥<small>YOU GOT THIS</small></span>
+              <span class="trend-meta"><span class="trend-user"><i>🐥</i><b>@happybird</b></span><span>♡ 6.1K</span></span>
+            </button>
+          </div>
+        </section>
+      </main>
+      <footer class="page-footer"><span>© 2026 StickerLab</span><span>Create something worth sticking with.</span></footer>
     </div>
   </div>
-  <div class="modal" id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
-    <div class="modal-box preview-box">
-      <button class="modal-close" data-close aria-label="Close">×</button><div id="previewArtwork" class="preview-art">🍊</div><h2 id="previewTitle">Orange Theory</h2><p>Design preview</p><button class="button button-purple" id="useDesignBtn">USE THIS DESIGN ↗</button>
-    </div>
-  </div>
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="/static/script.js" defer></script>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/static/script.js"></script>
 </body>
 </html>
