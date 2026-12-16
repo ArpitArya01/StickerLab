@@ -115,29 +115,3 @@ def test_generate_accepts_cloudflare_credentials_with_local_planner(monkeypatch)
     response = client.post("/api/generate", json={"prompt": "A happy monkey in a yellow hoodie"})
     assert response.status_code == 202
     assert response.json()["status"] == "queued"
-
-
-def test_generate_uses_browser_key_without_saving_it_to_the_job(monkeypatch):
-    monkeypatch.setattr(
-        app_module,
-        "get_settings",
-        lambda: Settings(_env_file=None, fal_key="", cloudflare_account_id="", cloudflare_api_token=""),
-    )
-    captured = {}
-
-    async def fake_run_generation_job(_job_id, settings):
-        captured["fal_key"] = settings.fal_key
-
-    monkeypatch.setattr(app_module, "run_generation_job", fake_run_generation_job)
-    response = client.post(
-        "/api/generate",
-        json={"prompt": "A happy monkey"},
-        headers={"X-Fal-Key": "browser-only-key"},
-    )
-    assert response.status_code == 202
-    assert captured["fal_key"] == "browser-only-key"
-    job = app_module.JOBS[response.json()["job_id"]]
-    try:
-        assert "browser-only-key" not in job.model_dump_json()
-    finally:
-        app_module.JOBS.pop(job.job_id, None)

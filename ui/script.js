@@ -4,6 +4,13 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 let toastTimer;
 
+// Remove keys saved by the retired browser-key option.
+try {
+  localStorage.removeItem("stickerlab_fal_key");
+} catch {
+  // Browser storage can be unavailable in private or restricted contexts.
+}
+
 function showToast(message) {
   const toast = $("#toast");
   if (!toast) return;

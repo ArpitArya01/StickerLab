@@ -55,32 +55,6 @@
           <span class="heading-badge">16 stickers · 1 pack</span>
         </div>
 
-        <section class="api-key-card" aria-labelledby="apiKeyTitle">
-          <div class="api-key-summary">
-            <span class="api-key-icon"><svg class="icon"><use href="/static/icons.svg#i-key"></use></svg></span>
-            <div class="api-key-copy">
-              <b id="apiKeyTitle">fal.ai API key <span class="key-badge" id="apiKeyBadge">Checking…</span></b>
-              <p id="apiKeyStatus">Add your key to start generating.</p>
-            </div>
-            <button class="button button-secondary api-key-toggle" id="apiKeyToggle" type="button" aria-expanded="false" aria-controls="apiKeyEditor">Add key</button>
-          </div>
-          <div class="api-key-editor" id="apiKeyEditor" hidden>
-            <label for="falApiKey">Your fal.ai API key</label>
-            <div class="api-key-input">
-              <input id="falApiKey" type="password" placeholder="Paste your key here" autocomplete="off" autocapitalize="off" spellcheck="false">
-              <button id="toggleKeyVisibility" type="button">Show</button>
-            </div>
-            <div class="api-key-options">
-              <label><input id="rememberApiKey" type="checkbox"> Remember on this device</label>
-              <a href="https://fal.ai/dashboard/keys" target="_blank" rel="noopener noreferrer">Get a fal.ai key ↗</a>
-            </div>
-            <div class="api-key-footer">
-              <p>Your key is used only for your generation requests. It is not written to <code>.env</code> or saved on the server.</p>
-              <button class="text-button" id="clearApiKey" type="button">Clear key</button>
-            </div>
-          </div>
-        </section>
-
         <section class="creation-card" aria-label="Create a sticker pack">
           <div class="creation-tabs" role="tablist" aria-label="Sticker type">
             <button class="creation-tab" type="button" data-soon="Single sticker generation is coming soon. Try a Sticker Pack for now.">Single Sticker <span class="soon-pill">Soon</span></button>

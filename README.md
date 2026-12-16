@@ -98,10 +98,6 @@ python -m uvicorn app:app --reload
 
 `CLOUDFLARE_STEPS` is retained only for compatibility with older `.env` files; it is not sent to FLUX.1 Schnell. FLUX.2 Klein uses its fixed inference configuration and does not accept a `steps` argument.
 
-## Using your own key in the browser
-
-For local use, open **Create → fal.ai API key** and paste your key. It is sent as the `X-Fal-Key` request header for generation, retry, and regeneration, and is never written to `.env` or job data. Leave **Remember on this device** unchecked to keep it only until the page is closed, or check it to store the key in this browser's local storage. A key entered in `.env` is still used when no browser key is supplied.
-
 ## API overview
 
 - `POST /api/generate` — accepts JSON `{ "prompt": "..." }` or multipart form fields `prompt`, optional `reference_mode`, and optional `reference_photo`.

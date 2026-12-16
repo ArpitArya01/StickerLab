@@ -3,118 +3,9 @@
 const ideaInput = $("#ideaInput");
 const referenceInput = $("#referencePhoto");
 const generateButton = $("#ideaBtn");
-const apiKeyInput = $("#falApiKey");
-const rememberApiKey = $("#rememberApiKey");
-const apiKeyEditor = $("#apiKeyEditor");
-const API_KEY_STORAGE = "stickerlab_fal_key";
 let activeJobId = null;
 let planLoadedForJob = null;
 let referenceObjectUrl = null;
-let serverProviderReady = null;
-
-function currentApiKey() {
-  return apiKeyInput.value.trim();
-}
-
-function apiHeaders() {
-  const key = currentApiKey();
-  return key ? { "X-Fal-Key": key } : {};
-}
-
-function readStoredApiKey() {
-  try {
-    return localStorage.getItem(API_KEY_STORAGE) || "";
-  } catch {
-    return "";
-  }
-}
-
-function persistApiKey() {
-  try {
-    if (rememberApiKey.checked && currentApiKey()) {
-      localStorage.setItem(API_KEY_STORAGE, currentApiKey());
-    } else {
-      localStorage.removeItem(API_KEY_STORAGE);
-    }
-  } catch {
-    // The key still works for this page when browser storage is unavailable.
-  }
-}
-
-function setApiKeyEditor(open, focus = false) {
-  apiKeyEditor.hidden = !open;
-  $("#apiKeyToggle").setAttribute("aria-expanded", String(open));
-  $("#apiKeyToggle").textContent = open ? "Hide" : (currentApiKey() ? "Edit key" : "Add key");
-  if (open && focus) apiKeyInput.focus();
-}
-
-function updateApiKeyUi() {
-  const badge = $("#apiKeyBadge");
-  const status = $("#apiKeyStatus");
-  badge.className = "key-badge";
-  if (currentApiKey()) {
-    badge.textContent = rememberApiKey.checked ? "Saved in browser" : "Ready";
-    badge.classList.add("user");
-    status.textContent = "Your key will be used for generation and sticker retries from this browser.";
-  } else if (serverProviderReady === false) {
-    badge.textContent = "Key needed";
-    badge.classList.add("missing");
-    status.textContent = "No server image provider is configured. Add your fal.ai key to generate.";
-  } else if (serverProviderReady === true) {
-    badge.textContent = "Server ready";
-    badge.classList.add("ready");
-    status.textContent = "A server image provider is configured. You can optionally use your own key.";
-  } else {
-    badge.textContent = "Optional";
-    status.textContent = "Use your own fal.ai key, or the provider configured on this server.";
-  }
-  if (apiKeyEditor.hidden) $("#apiKeyToggle").textContent = currentApiKey() ? "Edit key" : "Add key";
-}
-
-async function loadApiKeyState() {
-  const savedKey = readStoredApiKey();
-  if (savedKey) {
-    apiKeyInput.value = savedKey;
-    rememberApiKey.checked = true;
-  }
-  updateApiKeyUi();
-  try {
-    const response = await fetch("/api/health", { cache: "no-store" });
-    if (!response.ok) throw new Error("Health check failed");
-    const health = await response.json();
-    serverProviderReady = Boolean(health.fal_configured || health.cloudflare_configured);
-  } catch {
-    // Let the generation request report any server configuration problem.
-    serverProviderReady = true;
-  }
-  updateApiKeyUi();
-  if (!currentApiKey() && serverProviderReady === false) setApiKeyEditor(true);
-}
-
-$("#apiKeyToggle").addEventListener("click", () => setApiKeyEditor(apiKeyEditor.hidden));
-$("#toggleKeyVisibility").addEventListener("click", () => {
-  const show = apiKeyInput.type === "password";
-  apiKeyInput.type = show ? "text" : "password";
-  $("#toggleKeyVisibility").textContent = show ? "Hide" : "Show";
-});
-apiKeyInput.addEventListener("input", () => {
-  persistApiKey();
-  updateApiKeyUi();
-});
-rememberApiKey.addEventListener("change", () => {
-  persistApiKey();
-  updateApiKeyUi();
-});
-$("#clearApiKey").addEventListener("click", () => {
-  apiKeyInput.value = "";
-  rememberApiKey.checked = false;
-  persistApiKey();
-  updateApiKeyUi();
-  apiKeyInput.focus();
-});
-
-loadApiKeyState();
-
 
 function showFormError(message) {
   const error = $("#formError");
@@ -430,11 +321,6 @@ async function startGeneration(event) {
     ideaInput.focus();
     return;
   }
-  if (!currentApiKey() && serverProviderReady === false) {
-    showFormError("Add your fal.ai API key above to generate stickers.");
-    setApiKeyEditor(true, true);
-    return;
-  }
   generateButton.disabled = true;
   generateButton.querySelector("span").textContent = "Creating your pack…";
   try {
@@ -443,16 +329,14 @@ async function startGeneration(event) {
     const mode = $("input[name='referenceMode']:checked");
     formData.append("reference_mode", referenceInput.files[0] ? (mode ? mode.value : "same_character") : "none");
     if (referenceInput.files[0]) formData.append("reference_photo", referenceInput.files[0]);
-    const response = await fetch("/api/generate", { method: "POST", body: formData, headers: apiHeaders() });
+    const response = await fetch("/api/generate", { method: "POST", body: formData });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.detail || "Could not start sticker generation.");
     activeJobId = body.job_id;
     showWorkspace(prompt);
     pollJob(activeJobId);
   } catch (error) {
-    const message = error.message || "Unable to connect to StickerLab. Is the FastAPI server running?";
-    showFormError(message);
-    if (/fal\.ai|FAL_KEY|provider/i.test(message)) setApiKeyEditor(true);
+    showFormError(error.message || "Unable to connect to StickerLab. Is the FastAPI server running?");
   } finally {
     generateButton.disabled = false;
     generateButton.querySelector("span").textContent = "Generate Stickers";
@@ -516,7 +400,7 @@ $("#resultsGrid").addEventListener("click", async event => {
   button.disabled = true;
   button.textContent = "Working…";
   try {
-    const response = await fetch(`/api/regenerate/${encodeURIComponent(activeJobId)}/${number}`, { method: "POST", headers: apiHeaders() });
+    const response = await fetch(`/api/regenerate/${encodeURIComponent(activeJobId)}/${number}`, { method: "POST" });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.detail || "Could not regenerate this sticker.");
     const image = $(`.sticker-card[data-number="${number}"] img`, $("#resultsGrid"));
@@ -535,7 +419,7 @@ $("#retryFailedButton").addEventListener("click", async () => {
   const button = $("#retryFailedButton");
   button.disabled = true;
   try {
-    const response = await fetch(`/api/retry/${encodeURIComponent(activeJobId)}`, { method: "POST", headers: apiHeaders() });
+    const response = await fetch(`/api/retry/${encodeURIComponent(activeJobId)}`, { method: "POST" });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.detail || "Could not retry the sticker pack.");
     showToast(body.message || "Retry started.");
