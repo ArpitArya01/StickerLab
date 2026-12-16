@@ -1,5 +1,6 @@
 @echo off
 setlocal
+set "ENV_CREATED=0"
 cd /d "%~dp0api"
 if not exist "venv\Scripts\python.exe" (
   echo Creating Python virtual environment...
@@ -7,16 +8,39 @@ if not exist "venv\Scripts\python.exe" (
   if errorlevel 1 python -m venv venv
 )
 call "venv\Scripts\activate.bat"
-echo Installing StickerLab dependencies...
+echo Installing StickerLab API dependencies...
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 if not exist ".env" (
-  copy ".env.example" ".env" >nul
-  echo.
-  echo Created .env. Add your Cloudflare Account ID and API token, then run start_windows.bat.
-  notepad .env
-  exit /b 0
+  if exist ".env.example" (
+    copy ".env.example" ".env" >nul
+  ) else (
+    type nul > ".env"
+  )
+  set "ENV_CREATED=1"
 )
-echo.
-echo Setup complete. Confirm CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are set in .env, then run start_windows.bat.
+
+cd /d "%~dp0ui"
+where npm >nul 2>nul
+if errorlevel 1 (
+  echo Node.js and npm are required for the Next.js frontend. Install Node.js 20.9 or newer.
+  pause
+  exit /b 1
+)
+echo Installing StickerLab Next.js frontend dependencies...
+call npm install
+if errorlevel 1 (
+  echo Frontend dependency installation failed.
+  pause
+  exit /b 1
+)
+
+if "%ENV_CREATED%"=="1" (
+  echo.
+  echo Created api\.env. Add your image-provider credentials, then run start_windows.bat.
+  notepad "%~dp0api\.env"
+) else (
+  echo.
+  echo Setup complete. Confirm your image-provider credentials are set in api\.env, then run start_windows.bat.
+)
 pause

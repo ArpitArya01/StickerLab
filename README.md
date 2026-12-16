@@ -45,19 +45,23 @@ Model documentation: https://developers.cloudflare.com/workers-ai/models/flux-2-
 ```
 StickerLab/
   api/    FastAPI backend (app.py, config.py, models/, services/, utils/, tests/, outputs/, .env, requirements.txt)
-  ui/     Frontend (index.html, script.js, style.css), served by the API at /static
+  ui/     Next.js + TypeScript frontend (App Router); proxies /api and /outputs to FastAPI
   docs/   Design reference and notes
-  setup_windows.bat, start_windows.bat   Run from the project root; they work inside api/
+  setup_windows.bat, start_windows.bat   Install both apps and start FastAPI + Next.js on Windows
 ```
+
+The Next.js frontend runs at http://localhost:3000 and uses same-origin rewrites to FastAPI at
+http://127.0.0.1:8000. Set `API_URL` in `ui/.env.local` when the API runs on another origin.
+Provider credentials stay in `api/.env` and are never exposed to the browser.
 
 Run all Python commands (pytest, uvicorn) from the `api/` folder.
 
 ## Windows setup
 
-1. Install Python 3.10 or newer and enable **Add Python to PATH**.
+1. Install Python 3.10 or newer, Node.js 20.9 or newer, and enable **Add Python to PATH**.
 2. Extract the ZIP.
 3. Open the extracted `StickerLab` folder in VS Code or File Explorer.
-4. Run `setup_windows.bat` once.
+4. Run `setup_windows.bat` once to install the API and Next.js frontend dependencies.
 5. Create `api\.env` (or edit the existing one) and add your fal.ai key. Cloudflare keys are optional and only used as a backup:
 
 ```dotenv
@@ -67,11 +71,14 @@ CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
 CLOUDFLARE_API_TOKEN=your_workers_ai_api_token
 ```
 
-6. Run `start_windows.bat` and open http://127.0.0.1:8000.
+6. Run `start_windows.bat`. It starts FastAPI in one window and Next.js in another, then opens
+   http://localhost:3000. Keep both windows running while using the app.
 
 Keep `.env` private. It is excluded by `.gitignore`. Never paste your API token into the browser or commit it to Git.
 
 ## Manual setup
+
+### Backend (FastAPI)
 
 ```powershell
 cd api
@@ -79,8 +86,30 @@ python -m venv venv
 .\venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-Copy-Item .env.example .env
 python -m uvicorn app:app --reload
+```
+
+### Frontend (Next.js)
+
+In a second terminal, from the `StickerLab` folder:
+
+```powershell
+cd ui
+npm install
+# Optional: copy .env.example to .env.local to override the FastAPI origin.
+npm run dev
+```
+
+Open http://localhost:3000. The Next.js server proxies `/api/*` and `/outputs/*` to
+`http://127.0.0.1:8000` by default, so no browser CORS configuration is needed.
+
+Production checks:
+
+```powershell
+cd ui
+npm run lint
+npm run build
+npm start
 ```
 
 ## Configuration
@@ -112,10 +141,17 @@ Jobs are stored in memory, so restarting Uvicorn clears job history. Generated s
 
 ## Tests
 
-Run from the `StickerLab` folder:
+Run backend tests from the `StickerLab\api` folder:
 
 ```powershell
-python -m pytest -q
+.\venv\Scripts\python.exe -m pytest -q
 ```
 
-Tests use mocks and local sample images. They do not make live Cloudflare requests. A passing test suite verifies application logic, not that your Cloudflare account has model access or that every generated 4×4 sheet will be artistically perfect.
+Backend tests use mocks and local sample images. They do not make live image-provider requests. A passing suite verifies application logic, not that your provider account has model access or that every generated 4×4 sheet will be artistically perfect.
+
+Run frontend checks from `StickerLab\ui`:
+
+```powershell
+npm run lint
+npm run build
+```

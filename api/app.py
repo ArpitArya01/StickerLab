@@ -25,7 +25,6 @@ logging.basicConfig(
 logger = logging.getLogger("stickerlab.app")
 
 BASE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = BASE_DIR.parent / "ui"
 
 app = FastAPI(
     title="StickerLab API",
@@ -74,16 +73,6 @@ def _status_response(job) -> JobStatusResponse:
         provider_used=job.provider_used,
         provider_notice=job.provider_notice,
     )
-
-
-@app.get("/", include_in_schema=False)
-async def homepage():
-    return FileResponse(STATIC_DIR / "index.html")
-
-
-@app.get("/create", include_in_schema=False)
-async def create_page():
-    return FileResponse(STATIC_DIR / "create.html")
 
 
 @app.get("/api/health")
@@ -286,4 +275,3 @@ if not outputs_path.is_absolute():
     outputs_path = (BASE_DIR / outputs_path).resolve()
 outputs_path.mkdir(parents=True, exist_ok=True)
 app.mount("/outputs", StaticFiles(directory=str(outputs_path)), name="outputs")
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
