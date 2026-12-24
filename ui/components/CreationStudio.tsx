@@ -595,6 +595,12 @@ export default function CreationStudio() {
                           >
                             PNG
                           </a>
+                          <Link
+                            className="tile-button"
+                            href={`/editing?src=${encodeURIComponent(preview.image_url)}`}
+                          >
+                            Edit
+                          </Link>
                           <button
                             type="button"
                             className="tile-button"

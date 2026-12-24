@@ -16,7 +16,23 @@ export type IconName =
   | "i-close"
   | "i-folder"
   | "i-users"
-  | "i-crown";
+  | "i-crown"
+  | "i-undo"
+  | "i-redo"
+  | "i-zoom-in"
+  | "i-zoom-out"
+  | "i-fit"
+  | "i-text"
+  | "i-shapes"
+  | "i-sparkle"
+  | "i-background"
+  | "i-layers"
+  | "i-eraser"
+  | "i-expand"
+  | "i-collapse"
+  | "i-rotate-left"
+  | "i-rotate-right"
+  | "i-hand";
 
 export default function Icon({ name }: { name: IconName }) {
   return (

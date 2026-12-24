@@ -13,7 +13,7 @@ const navigation: Array<
   { label: "Home", href: "/", icon: "i-home" },
   { label: "Explore", icon: "i-compass", soon: "Explore is not available in this demo yet." },
   { label: "Create", href: "/create", icon: "i-create" },
-  { label: "Edit", icon: "i-edit", soon: "Editing Studio is not available in this demo yet." },
+  { label: "Edit", href: "/editing", icon: "i-edit" },
   { label: "My Gallery", icon: "i-gallery", soon: "My Gallery is not available in this demo yet." },
   { label: "Favorites", icon: "i-heart", soon: "Favorites is not available in this demo yet." },
 ];
