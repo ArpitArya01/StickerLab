@@ -32,7 +32,16 @@ export type IconName =
   | "i-collapse"
   | "i-rotate-left"
   | "i-rotate-right"
-  | "i-hand";
+  | "i-hand"
+  | "i-grip"
+  | "i-eye"
+  | "i-eye-off"
+  | "i-lock"
+  | "i-unlock"
+  | "i-copy"
+  | "i-trash"
+  | "i-chevron-up"
+  | "i-chevron-down";
 
 export default function Icon({ name }: { name: IconName }) {
   return (

@@ -12,8 +12,16 @@ export type TextAlign = "left" | "center" | "right";
 export type Bounds = { x: number; y: number; width: number; height: number };
 export type Point = { x: number; y: number };
 
+/** Properties every stack entry shares, shown in the Layers panel. */
+export type LayerMeta = {
+  name: string;
+  visible: boolean;
+  locked: boolean;
+  opacity: number;
+};
+
 /** Overlay positions are the element's centre in scene pixels. Rotation is in degrees. */
-export type TextOverlay = {
+export type TextOverlay = LayerMeta & {
   id: string;
   kind: "text";
   x: number;
@@ -29,7 +37,7 @@ export type TextOverlay = {
   outlineColor: string;
 };
 
-export type ShapeOverlay = {
+export type ShapeOverlay = LayerMeta & {
   id: string;
   kind: "shape";
   x: number;
@@ -41,7 +49,26 @@ export type ShapeOverlay = {
   filled: boolean;
 };
 
-export type Overlay = TextOverlay | ShapeOverlay;
+/**
+ * An extra photo placed on the canvas. `assetId` points at the loaded image (kept outside
+ * the undo history), `maskId` at its own cut-out mask. Width and height are in scene pixels.
+ */
+export type ImageOverlay = LayerMeta & {
+  id: string;
+  kind: "image";
+  x: number;
+  y: number;
+  rotation: number;
+  width: number;
+  height: number;
+  assetId: string;
+  maskId: string | null;
+};
+
+export type Overlay = TextOverlay | ShapeOverlay | ImageOverlay;
+
+/** Stable id for the main sticker row in the Layers panel. */
+export const STICKER_LAYER_ID = "__sticker__";
 
 export type EditSettings = {
   border: boolean;
@@ -57,6 +84,8 @@ export type EditSettings = {
   overlays: Overlay[];
   /** Where the sticker is drawn. null means its natural size at (0, 0). */
   sticker: Bounds | null;
+  /** Layer-panel state for the main sticker. */
+  stickerLayer: LayerMeta;
   /** Key of the cut-out mask in the mask store. null means nothing removed. */
   maskId: string | null;
 };
@@ -77,6 +106,7 @@ export const DEFAULT_SETTINGS: EditSettings = {
   effect: "none",
   overlays: [],
   sticker: null,
+  stickerLayer: { name: "Sticker", visible: true, locked: false, opacity: 1 },
   maskId: null,
 };
 
@@ -153,6 +183,7 @@ function textLineWidths(overlay: TextOverlay) {
 
 /** Unrotated width and height of an overlay. */
 export function overlaySize(overlay: Overlay) {
+  if (overlay.kind === "image") return { width: overlay.width, height: overlay.height };
   if (overlay.kind === "text") {
     const extra = textOutlineWidth(overlay);
     const widths = textLineWidths(overlay);
@@ -196,10 +227,14 @@ export function exportBounds(source: StickerSource, settings: EditSettings): Bou
   const pad = canvasPadding(settings);
   const rect = stickerRect(source, settings);
   const boxes = [
+    // Keep the main sticker's box even when it is hidden, so the export keeps
+    // the same dimensions; hiding a layer removes its pixels, not the canvas.
     { x: rect.x - pad, y: rect.y - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 },
-    ...settings.overlays.map((overlay) => {
+    ...settings.overlays.filter((overlay) => overlay.visible).map((overlay) => {
       const box = overlayAabb(overlay);
-      return { x: box.x - 4, y: box.y - 4, width: box.width + 8, height: box.height + 8 };
+      // Photos get the same border and shadow as the sticker, so they need its padding.
+      const margin = overlay.kind === "image" ? pad : 4;
+      return { x: box.x - margin, y: box.y - margin, width: box.width + margin * 2, height: box.height + margin * 2 };
     }),
   ];
   const area = unionBounds(boxes);
@@ -286,11 +321,36 @@ function drawShape(ctx: CanvasRenderingContext2D, overlay: ShapeOverlay) {
   }
 }
 
-function drawOverlay(ctx: CanvasRenderingContext2D, overlay: Overlay) {
+/** Prepared photo layers, by overlay id. */
+export type OverlayArt = Map<string, StickerArt>;
+
+function applyShadow(ctx: CanvasRenderingContext2D, settings: EditSettings, pixelScale: number) {
+  if (!settings.shadow || settings.shadowBlur <= 0) return;
+  ctx.shadowColor = "rgba(36, 24, 64, 0.35)";
+  ctx.shadowBlur = settings.shadowBlur * pixelScale;
+  ctx.shadowOffsetY = Math.round(settings.shadowBlur / 2) * pixelScale;
+}
+
+function drawOverlay(
+  ctx: CanvasRenderingContext2D,
+  overlay: Overlay,
+  settings: EditSettings,
+  overlayArt: OverlayArt | undefined,
+  pixelScale: number,
+) {
+  if (!overlay.visible) return;
   ctx.save();
+  ctx.globalAlpha = Math.min(1, Math.max(0, overlay.opacity));
   ctx.translate(overlay.x, overlay.y);
   if (overlay.rotation) ctx.rotate((overlay.rotation * Math.PI) / 180);
-  if (overlay.kind === "text") {
+  if (overlay.kind === "image") {
+    const art = overlayArt?.get(overlay.id);
+    if (art) {
+      // The shadow direction stays "down" on screen even when the photo is rotated.
+      applyShadow(ctx, settings, pixelScale);
+      ctx.drawImage(art.canvas, -overlay.width / 2 - art.pad, -overlay.height / 2 - art.pad);
+    }
+  } else if (overlay.kind === "text") {
     const lines = textLines(overlay);
     const widths = textLineWidths(overlay);
     const blockWidth = Math.max(...widths);
@@ -316,14 +376,19 @@ function drawOverlay(ctx: CanvasRenderingContext2D, overlay: Overlay) {
 /** Sticker art (adjustments, stretch, border) on a canvas padded by `pad` on each side. */
 function buildStickerArt(source: StickerSource, settings: EditSettings, pad: number) {
   const rect = stickerRect(source, settings);
-  const width = rect.width + pad * 2;
-  const height = rect.height + pad * 2;
+  return buildArt(source.source, rect.width, rect.height, settings, pad);
+}
+
+/** Any picture drawn at width×height with the editor's adjustments and border. */
+function buildArt(source: CanvasImageSource, artWidth: number, artHeight: number, settings: EditSettings, pad: number) {
+  const width = artWidth + pad * 2;
+  const height = artHeight + pad * 2;
 
   const base = makeCanvas(width, height);
   const baseCtx = base.getContext("2d");
   if (!baseCtx) return null;
   baseCtx.filter = filterString(settings);
-  baseCtx.drawImage(source.source, pad, pad, rect.width, rect.height);
+  baseCtx.drawImage(source, pad, pad, artWidth, artHeight);
   baseCtx.filter = "none";
 
   if (!settings.border || settings.borderSize <= 0) return base;
@@ -334,7 +399,7 @@ function buildStickerArt(source: StickerSource, settings: EditSettings, pad: num
   const outlined = makeCanvas(width, height);
   const outlinedCtx = outlined.getContext("2d");
   if (!tintCtx || !outlinedCtx) return base;
-  tintCtx.drawImage(source.source, pad, pad, rect.width, rect.height);
+  tintCtx.drawImage(source, pad, pad, artWidth, artHeight);
   tintCtx.globalCompositeOperation = "source-in";
   tintCtx.fillStyle = settings.borderColor;
   tintCtx.fillRect(0, 0, width, height);
@@ -361,6 +426,13 @@ export function prepareStickerArt(source: StickerSource, settings: EditSettings)
   return canvas ? { canvas, pad } : null;
 }
 
+/** Builds a photo layer's art at its current size, with the same border as the sticker. */
+export function prepareImageArt(source: CanvasImageSource, width: number, height: number, settings: EditSettings): StickerArt | null {
+  const pad = canvasPadding(settings);
+  const canvas = buildArt(source, Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), settings, pad);
+  return canvas ? { canvas, pad } : null;
+}
+
 /**
  * Draws the edited sticker in scene coordinates using the context's current transform.
  * `pixelScale` is screen pixels per scene pixel: canvas shadows ignore the transform,
@@ -372,6 +444,7 @@ function drawScene(
   settings: EditSettings,
   art: StickerArt | null,
   pixelScale = 1,
+  overlayArt?: OverlayArt,
 ) {
   const rect = stickerRect(source, settings);
   if (settings.background !== "transparent") {
@@ -380,18 +453,15 @@ function drawScene(
     ctx.fillRect(area.x, area.y, area.width, area.height);
   }
 
-  if (art) {
+  if (art && settings.stickerLayer.visible) {
     ctx.save();
-    if (settings.shadow && settings.shadowBlur > 0) {
-      ctx.shadowColor = "rgba(36, 24, 64, 0.35)";
-      ctx.shadowBlur = settings.shadowBlur * pixelScale;
-      ctx.shadowOffsetY = Math.round(settings.shadowBlur / 2) * pixelScale;
-    }
+    ctx.globalAlpha = Math.min(1, Math.max(0, settings.stickerLayer.opacity));
+    applyShadow(ctx, settings, pixelScale);
     ctx.drawImage(art.canvas, rect.x - art.pad, rect.y - art.pad);
     ctx.restore();
   }
 
-  for (const overlay of settings.overlays) drawOverlay(ctx, overlay);
+  for (const overlay of settings.overlays) drawOverlay(ctx, overlay, settings, overlayArt, pixelScale);
 }
 
 /** What part of the scene the editor shows: centre point, zoom and rotation. */
@@ -409,6 +479,7 @@ export function renderPreview(
   camera: Camera,
   width: number,
   height: number,
+  overlayArt?: OverlayArt,
 ) {
   const ratio = window.devicePixelRatio || 1;
   const pixelWidth = Math.max(1, Math.round(width * ratio));
@@ -426,16 +497,16 @@ export function renderPreview(
   ctx.translate(-camera.x, -camera.y);
   // Zoomed far in, show real pixels so erasing is precise.
   ctx.imageSmoothingEnabled = camera.scale < 3;
-  drawScene(ctx, source, settings, art, camera.scale * ratio);
+  drawScene(ctx, source, settings, art, camera.scale * ratio, overlayArt);
 }
 
-export function renderExport(source: StickerSource, settings: EditSettings) {
+export function renderExport(source: StickerSource, settings: EditSettings, overlayArt?: OverlayArt) {
   const area = exportBounds(source, settings);
   const canvas = makeCanvas(area.width, area.height);
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   ctx.translate(-area.x, -area.y);
-  drawScene(ctx, source, settings, prepareStickerArt(source, settings));
+  drawScene(ctx, source, settings, prepareStickerArt(source, settings), 1, overlayArt);
   return canvas;
 }
 

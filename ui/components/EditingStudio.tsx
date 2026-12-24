@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { ChangeEvent, DragEvent, PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon, { IconName } from "./Icon";
 import { useToast } from "./ToastProvider";
+import LayersPanel, { type LayerListItem } from "./LayersPanel";
 import { AiProgress, describeAiStage, removeBackgroundWithAi as runAiBackgroundRemoval } from "@/lib/background-ai";
 import {
   applyLasso,
@@ -19,12 +20,16 @@ import {
   effectPresets,
   eraseSimilarArea,
   exportBounds,
+  ImageOverlay,
+  LayerMeta,
   MIN_STICKER_SIZE,
   Overlay,
+  OverlayArt,
   overlayContains,
   overlaySize,
   paintMask,
   Point,
+  prepareImageArt,
   prepareStickerArt,
   renderExport,
   renderPreview,
@@ -32,13 +37,14 @@ import {
   ShapeOverlay,
   SHAPE_KINDS,
   SHAPES,
+  STICKER_LAYER_ID,
   StickerSource,
   stickerRect,
   TextAlign,
   TextOverlay,
 } from "@/lib/sticker-editor";
 
-type Tab = "style" | "adjust" | "effects" | "text" | "shapes" | "background" | "remove";
+type Tab = "style" | "adjust" | "effects" | "text" | "shapes" | "photos" | "layers" | "background" | "remove";
 type CutMode = "none" | "eraser" | "restore" | "wand" | "lasso-keep" | "lasso-erase";
 type StretchHandle = "tl" | "tm" | "tr" | "ml" | "mr" | "bl" | "bm" | "br";
 
@@ -50,10 +56,12 @@ type HistoryState = {
   group: { key: string; at: number } | null;
 };
 type ImageSource = { url: string; name: string };
+/** A loaded extra photo. `thumb` is a small data URL for the photo list. */
+type PhotoAsset = { image: HTMLImageElement; name: string; thumb: string };
 
 type Interaction =
   | { mode: "move"; id: string; pointerId: number; dx: number; dy: number }
-  | { mode: "resize"; id: string; pointerId: number; startSize: number; startDistance: number }
+  | { mode: "resize"; id: string; pointerId: number; startSize: number; startWidth: number; startHeight: number; startDistance: number }
   | { mode: "rotate"; id: string; pointerId: number }
   | { mode: "move-sticker"; pointerId: number; start: Bounds; startPoint: Point }
   | { mode: "stretch"; pointerId: number; handle: StretchHandle; start: Bounds; startPoint: Point }
@@ -136,17 +144,37 @@ const cutModes: Array<{ id: Exclude<CutMode, "none">; label: string; help: strin
   { id: "lasso-erase", label: "Lasso: erase", help: "Draw around a part you want to remove. Everything inside the line is erased." },
 ];
 
-const tools: Array<{ id: Tab | "layers"; label: string; icon: IconName; soon?: string }> = [
+const tools: Array<{ id: Tab; label: string; icon: IconName; soon?: string }> = [
   { id: "text", label: "Text", icon: "i-text" },
   { id: "shapes", label: "Shapes", icon: "i-shapes" },
+  { id: "photos", label: "Photos", icon: "i-gallery" },
   { id: "effects", label: "Effects", icon: "i-sparkle" },
   { id: "background", label: "Background", icon: "i-background" },
   { id: "remove", label: "Remove", icon: "i-eraser" },
-  { id: "layers", label: "Layers", icon: "i-layers", soon: "Layers are not available in this demo yet." },
+  { id: "layers", label: "Layers", icon: "i-layers" },
 ];
 
 function newId() {
   return Math.random().toString(36).slice(2, 10);
+}
+
+/** Small PNG data URL used by layer and photo lists. */
+function thumbnailFor(image: HTMLImageElement, max = 160) {
+  const scale = Math.min(1, max / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/png");
+}
+
+/** Independent copy of a mask, so two layers never share one canvas. */
+function cloneCanvas(source: HTMLCanvasElement) {
+  const canvas = document.createElement("canvas");
+  canvas.width = source.width;
+  canvas.height = source.height;
+  canvas.getContext("2d")?.drawImage(source, 0, 0);
+  return canvas;
 }
 
 /** New rectangle after dragging a stretch handle. The opposite side stays put. */
@@ -300,9 +328,12 @@ export default function EditingStudio() {
   /** A ?src= link the user removed; it must not load again until the URL changes. */
   const [dismissedSrc, setDismissedSrc] = useState<string | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [stickerThumb, setStickerThumb] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryState>({ past: [], present: DEFAULT_SETTINGS, future: [], group: null });
   const [masks, setMasks] = useState<Record<string, HTMLCanvasElement>>({});
+  /** Extra photos added to the canvas, by asset id. Kept outside undo; layers refer to them by id. */
+  const [assets, setAssets] = useState<Record<string, PhotoAsset>>({});
   const [tab, setTab] = useState<Tab>("style");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [stickerSelected, setStickerSelected] = useState(true);
@@ -331,6 +362,9 @@ export default function EditingStudio() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  /** Extra files picked together with the first one; added as photos once it loads. */
+  const pendingPhotosRef = useRef<File[]>([]);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
   const interactionRef = useRef<Interaction | null>(null);
   const editorRef = useRef<HTMLElement>(null);
@@ -344,6 +378,7 @@ export default function EditingStudio() {
   const selected = settings.overlays.find((overlay) => overlay.id === selectedId) ?? null;
   const selectedText = selected?.kind === "text" ? selected : null;
   const selectedShape = selected?.kind === "shape" ? selected : null;
+  const selectedPhoto = selected?.kind === "image" ? selected : null;
   const currentMask = settings.maskId ? masks[settings.maskId] ?? null : null;
 
   // A generated sticker can be passed as ?src=/outputs/...; an upload replaces it.
@@ -390,6 +425,43 @@ export default function EditingStudio() {
   );
   const rect = sticker ? stickerRect(sticker, settings) : null;
 
+  // Photo layers: their art (cut-out, size, border, adjustments) is rebuilt only when one
+  // of those changes. Moving or rotating a photo reuses it.
+  const imageLayers = settings.overlays.filter((overlay): overlay is ImageOverlay => overlay.kind === "image");
+  const imageLayersKey = imageLayers
+    .map((layer) => `${layer.id}:${layer.assetId}:${layer.maskId}:${Math.round(layer.width)}x${Math.round(layer.height)}`)
+    .join("|");
+  const overlayArt = useMemo<OverlayArt>(
+    () => {
+      const map: OverlayArt = new Map();
+      for (const layer of imageLayers) {
+        const asset = assets[layer.assetId];
+        if (!asset) continue;
+        const mask = layer.maskId ? masks[layer.maskId] : null;
+        const source = mask ? applyMask(asset.image, mask) : asset.image;
+        const built = prepareImageArt(source, layer.width, layer.height, settings);
+        if (built) map.set(layer.id, built);
+      }
+      return map;
+    },
+    // imageLayersKey captures every layer field that changes the art.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      imageLayersKey,
+      assets,
+      masks,
+      settings.border,
+      settings.borderSize,
+      settings.borderColor,
+      settings.shadow,
+      settings.shadowBlur,
+      settings.brightness,
+      settings.contrast,
+      settings.saturation,
+      settings.effect,
+    ],
+  );
+
   // Canvas only uses web fonts once they are loaded, so load them and redraw.
   useEffect(() => {
     if (!("fonts" in document)) return;
@@ -418,15 +490,27 @@ export default function EditingStudio() {
     img.onload = () => {
       if (cancelled) return;
       setImage(img);
+      setStickerThumb(thumbnailFor(img));
       setLoadError(null);
       needsFitRef.current = true;
-      setMasks({});
+      // Masks of photo layers stay; the main sticker simply starts without a cut-out.
       setStickerSelected(true);
-      setHistory((current) => ({ past: [], present: { ...current.present, sticker: null, maskId: null }, future: [], group: null }));
+      setHistory((current) => ({
+        past: [],
+        present: {
+          ...current.present,
+          sticker: null,
+          maskId: null,
+          stickerLayer: { name: source.name || "Sticker", visible: true, locked: false, opacity: 1 },
+        },
+        future: [],
+        group: null,
+      }));
     };
     img.onerror = () => {
       if (cancelled) return;
       setImage(null);
+      setStickerThumb(null);
       setLoadError("Could not load this image. Try another PNG, JPG or WEBP file.");
     };
     img.src = source.url;
@@ -480,8 +564,8 @@ export default function EditingStudio() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !sticker || !stageSize.width) return;
-    renderPreview(canvas, sticker, settings, art, camera, stageSize.width, stageSize.height);
-  }, [sticker, settings, art, camera, stageSize, fontsVersion]);
+    renderPreview(canvas, sticker, settings, art, camera, stageSize.width, stageSize.height, overlayArt);
+  }, [sticker, settings, art, camera, stageSize, fontsVersion, overlayArt]);
 
   /**
    * Apply a change. Rapid changes with the same coalesceKey (slider drags, typing,
@@ -519,7 +603,7 @@ export default function EditingStudio() {
   }, []);
 
   const updateOverlay = useCallback(
-    (id: string, patch: Partial<TextOverlay> | Partial<ShapeOverlay>, coalesceKey?: string) => {
+    (id: string, patch: Partial<TextOverlay> | Partial<ShapeOverlay> | Partial<ImageOverlay>, coalesceKey?: string) => {
       update(
         (current) => ({
           overlays: current.overlays.map((overlay) => (overlay.id === id ? ({ ...overlay, ...patch } as Overlay) : overlay)),
@@ -672,10 +756,11 @@ export default function EditingStudio() {
 
       if (selectedId && (event.key === "Delete" || event.key === "Backspace")) {
         event.preventDefault();
-        removeOverlay(selectedId);
+        if (!selected?.locked) removeOverlay(selectedId);
         return;
       }
       if (!event.key.startsWith("Arrow") || (!selectedId && !stickerSelected)) return;
+      if (selectedId ? selected?.locked : settings.stickerLayer.locked) return;
 
       event.preventDefault();
       const step = event.shiftKey ? 10 : 2;
@@ -699,21 +784,195 @@ export default function EditingStudio() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [undo, redo, selectedId, stickerSelected, image, removeOverlay, update, cutMode, fullscreen, toggleFullscreen]);
+  }, [undo, redo, selectedId, selected, settings.stickerLayer.locked, stickerSelected, image, removeOverlay, update, cutMode, fullscreen, toggleFullscreen]);
 
-  const openFile = (file: File | undefined) => {
-    if (!file) return;
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      showToast("Please choose a PNG, JPG or WEBP image.");
+  /** Loads a picked file into an image element, plus a small thumbnail for the photo list. */
+  const loadImageFile = (file: File) =>
+    new Promise<{ image: HTMLImageElement; name: string; thumb: string }>((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        const scale = Math.min(1, 160 / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const thumb = canvas.toDataURL("image/png");
+        // The decoded image stays drawable after its blob URL is released.
+        URL.revokeObjectURL(url);
+        resolve({ image: img, name: file.name, thumb });
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error(`Could not read ${file.name}`));
+      };
+      img.src = url;
+    });
+
+  /**
+   * Adds pictures as photo layers, sized to about 45% of the sticker and fanned out a
+   * little so they don't stack exactly on top of each other.
+   */
+  const addPhotos = async (files: File[], base: Bounds, keepTab = false) => {
+    const loaded = await Promise.all(files.map((file) => loadImageFile(file).catch(() => null)));
+    const good = loaded.filter((item): item is { image: HTMLImageElement; name: string; thumb: string } => Boolean(item));
+    if (!good.length) {
+      showToast("Could not read those pictures. Try PNG, JPG or WEBP files.");
       return;
     }
-    setUploadedSource({ url: URL.createObjectURL(file), name: file.name });
+    const newAssets: Record<string, PhotoAsset> = {};
+    const layers: ImageOverlay[] = good.map(({ image: photo, name, thumb }, index) => {
+      const assetId = newId();
+      newAssets[assetId] = { image: photo, name, thumb };
+      const target = Math.max(base.width, base.height) * 0.45;
+      const scale = Math.min(target / photo.naturalWidth, target / photo.naturalHeight);
+      const step = Math.round(Math.max(base.width, base.height) * 0.06);
+      return {
+        id: newId(),
+        kind: "image",
+        x: base.x + base.width * 0.72 + index * step,
+        y: base.y + base.height * 0.62 + index * step,
+        rotation: 0,
+        width: Math.max(24, Math.round(photo.naturalWidth * scale)),
+        height: Math.max(24, Math.round(photo.naturalHeight * scale)),
+        assetId,
+        maskId: null,
+        name,
+        visible: true,
+        locked: false,
+        opacity: 1,
+      };
+    });
+    setAssets((current) => ({ ...current, ...newAssets }));
+    update((current) => ({ overlays: [...current.overlays, ...layers] }));
+    setSelectedId(layers[layers.length - 1].id);
+    setStickerSelected(false);
+    if (!keepTab) openTab("photos");
+    showToast(layers.length === 1 ? "Photo added. Drag it to place it." : `${layers.length} photos added.`);
+  };
+
+  /** Picked or dropped files: the first becomes the sticker if there is none yet; the rest are photos. */
+  const openFiles = (list: File[], mode: "auto" | "replace" = "auto", keepTab = false) => {
+    const valid = list.filter((file) => ACCEPTED_TYPES.includes(file.type));
+    if (valid.length < list.length) showToast("Some files were skipped. Use PNG, JPG or WEBP images.");
+    if (!valid.length) return;
+    if (!image || mode === "replace") {
+      pendingPhotosRef.current = mode === "replace" ? [] : valid.slice(1);
+      setUploadedSource({ url: URL.createObjectURL(valid[0]), name: valid[0].name });
+      return;
+    }
+    if (rect) void addPhotos(valid, rect, keepTab);
   };
 
   const onFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    openFile(event.target.files?.[0]);
+    // With a sticker loaded, this input is "Replace sticker"; without one it opens many.
+    openFiles(Array.from(event.target.files ?? []), image ? "replace" : "auto");
     event.target.value = "";
   };
+
+  const onPhotoFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    openFiles(Array.from(event.target.files ?? []), "auto", tab === "layers");
+    event.target.value = "";
+  };
+
+  const selectLayer = (id: string) => {
+    if (id === STICKER_LAYER_ID) {
+      setSelectedId(null);
+      setStickerSelected(Boolean(image));
+      return;
+    }
+    setSelectedId(id);
+    setStickerSelected(false);
+  };
+
+  /** Shared layer-panel fields (name, visibility, lock, opacity). */
+  const patchLayerMeta = useCallback(
+    (id: string, patch: Partial<LayerMeta>, coalesceKey?: string) => {
+      if (id === STICKER_LAYER_ID) {
+        update((current) => ({ stickerLayer: { ...current.stickerLayer, ...patch } }), coalesceKey);
+        return;
+      }
+      update(
+        (current) => ({
+          overlays: current.overlays.map((overlay) => (overlay.id === id ? ({ ...overlay, ...patch } as Overlay) : overlay)),
+        }),
+        coalesceKey,
+      );
+    },
+    [update],
+  );
+
+  const renameLayer = (id: string, name: string) => patchLayerMeta(id, { name });
+
+  const toggleLayerVisible = (id: string) => {
+    if (id === STICKER_LAYER_ID) {
+      update((current) => ({ stickerLayer: { ...current.stickerLayer, visible: !current.stickerLayer.visible } }));
+      return;
+    }
+    update((current) => ({
+      overlays: current.overlays.map((overlay) =>
+        overlay.id === id ? ({ ...overlay, visible: !overlay.visible } as Overlay) : overlay,
+      ),
+    }));
+  };
+
+  const toggleLayerLocked = (id: string) => {
+    if (id === STICKER_LAYER_ID) {
+      update((current) => ({ stickerLayer: { ...current.stickerLayer, locked: !current.stickerLayer.locked } }));
+      return;
+    }
+    update((current) => ({
+      overlays: current.overlays.map((overlay) =>
+        overlay.id === id ? ({ ...overlay, locked: !overlay.locked } as Overlay) : overlay,
+      ),
+    }));
+  };
+
+  const setLayerOpacity = (id: string, opacity: number) => {
+    patchLayerMeta(id, { opacity: Math.min(1, Math.max(0, opacity)) }, `opacity-${id}`);
+  };
+
+  /** Moves a layer one step forward (on top) or backward in the drawing order. */
+  const moveLayer = (id: string, direction: 1 | -1) => {
+    if (id === STICKER_LAYER_ID) return;
+    update((current) => {
+      const index = current.overlays.findIndex((overlay) => overlay.id === id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= current.overlays.length) return {};
+      const overlays = [...current.overlays];
+      [overlays[index], overlays[target]] = [overlays[target], overlays[index]];
+      return { overlays };
+    });
+  };
+
+  /**
+   * Drops one overlay at another row's position. The stack is stored
+   * bottom-first; the main sticker is fixed below every overlay.
+   */
+  const reorderLayer = (sourceId: string, targetId: string) => {
+    if (sourceId === STICKER_LAYER_ID || sourceId === targetId) return;
+    update((current) => {
+      const from = current.overlays.findIndex((overlay) => overlay.id === sourceId);
+      if (from < 0) return {};
+      const target = targetId === STICKER_LAYER_ID ? 0 : current.overlays.findIndex((overlay) => overlay.id === targetId);
+      if (target < 0) return {};
+      const overlays = [...current.overlays];
+      const [moved] = overlays.splice(from, 1);
+      overlays.splice(target, 0, moved);
+      return { overlays };
+    });
+  };
+
+  // Files picked together with the first picture join as photos once it has loaded.
+  useEffect(() => {
+    if (!image || !pendingPhotosRef.current.length) return;
+    const files = pendingPhotosRef.current;
+    pendingPhotosRef.current = [];
+    void addPhotos(files, { x: 0, y: 0, width: image.naturalWidth, height: image.naturalHeight });
+    // addPhotos only needs the latest image; it is recreated each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [image]);
 
   /** Removes the image and every edit, back to the empty "Drop a sticker here" canvas. */
   const removeImage = () => {
@@ -723,8 +982,11 @@ export default function EditingStudio() {
     interactionRef.current = null;
     setUploadedSource(null);
     setImage(null);
+    setStickerThumb(null);
     setLoadError(null);
     setMasks({});
+    setAssets({});
+    pendingPhotosRef.current = [];
     setLiveMask(null);
     setSelectedId(null);
     setStickerSelected(true);
@@ -742,10 +1004,93 @@ export default function EditingStudio() {
     showToast("Image removed. Upload or drop a new one.");
   };
 
+  /** Copies a layer's settings, offset slightly so the copy is visible. */
+  const duplicateLayer = (id: string) => {
+    if (id === STICKER_LAYER_ID) {
+      if (!image || !rect) return;
+      const base = settings.stickerLayer;
+      const assetId = newId();
+      setAssets((current) => ({
+        ...current,
+        [assetId]: { image, name: base.name, thumb: stickerThumb ?? "" },
+      }));
+      let maskId: string | null = null;
+      if (currentMask) {
+        const copyMaskId = newId();
+        maskId = copyMaskId;
+        setMasks((current) => ({ ...current, [copyMaskId]: cloneCanvas(currentMask) }));
+      }
+      const copy: ImageOverlay = {
+        id: newId(),
+        kind: "image",
+        name: `${base.name} copy`,
+        visible: base.visible,
+        locked: base.locked,
+        opacity: base.opacity,
+        x: rect.x + rect.width / 2 + 12,
+        y: rect.y + rect.height / 2 + 12,
+        rotation: 0,
+        width: rect.width,
+        height: rect.height,
+        assetId,
+        maskId,
+      };
+      update((current) => ({ overlays: [...current.overlays, copy] }));
+      setSelectedId(copy.id);
+      setStickerSelected(false);
+      return;
+    }
+
+    const index = settings.overlays.findIndex((overlay) => overlay.id === id);
+    const layer = settings.overlays[index];
+    if (!layer) return;
+    let copy = {
+      ...layer,
+      id: newId(),
+      name: `${layer.name} copy`,
+      x: layer.x + 12,
+      y: layer.y + 12,
+    } as Overlay;
+    if (copy.kind === "image" && copy.maskId) {
+      const originalMask = masks[copy.maskId];
+      if (originalMask) {
+        const maskId = newId();
+        setMasks((current) => ({ ...current, [maskId]: cloneCanvas(originalMask) }));
+        copy = { ...copy, maskId };
+      }
+    }
+    update((current) => {
+      const at = current.overlays.findIndex((overlay) => overlay.id === id);
+      const overlays = [...current.overlays];
+      overlays.splice(at < 0 ? overlays.length : at + 1, 0, copy);
+      return { overlays };
+    });
+    setSelectedId(copy.id);
+    setStickerSelected(false);
+  };
+
+  const deleteLayer = (id: string) => {
+    if (id === STICKER_LAYER_ID) {
+      removeImage();
+      return;
+    }
+    const remaining = settings.overlays.filter((overlay) => overlay.id !== id);
+    removeOverlay(id);
+    const next = remaining[remaining.length - 1];
+    if (next) {
+      setSelectedId(next.id);
+      setStickerSelected(false);
+    } else {
+      setSelectedId(null);
+      setStickerSelected(true);
+    }
+  };
+
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragOver(false);
-    openFile(event.dataTransfer.files?.[0]);
+    // Dropping on an editor that already has a sticker adds the pictures as photos.
+    openFiles(Array.from(event.dataTransfer.files ?? []));
   };
 
   /**
@@ -857,7 +1202,6 @@ export default function EditingStudio() {
   };
 
   const chooseTool = (id: (typeof tools)[number]["id"]) => {
-    if (id === "layers") return;
     openTab(id);
     if (id === "text" && selected?.kind !== "text") setSelectedId(null);
     if (id === "shapes" && selected?.kind !== "shape") setSelectedId(null);
@@ -870,7 +1214,7 @@ export default function EditingStudio() {
     return { x: rect.x + rect.width / 2 + offset, y: rect.y + rect.height / 2 + offset };
   };
 
-  const addText = () => {
+  const addText = (openPanel = true) => {
     if (!rect) {
       showToast("Add a sticker before adding text.");
       return;
@@ -879,6 +1223,10 @@ export default function EditingStudio() {
     const overlay: TextOverlay = {
       id: newId(),
       kind: "text",
+      name: "Text",
+      visible: true,
+      locked: false,
+      opacity: 1,
       x: position.x,
       y: Math.min(rect.y + rect.height * 0.85, position.y + rect.height * 0.3),
       rotation: 0,
@@ -893,11 +1241,13 @@ export default function EditingStudio() {
     };
     update((current) => ({ overlays: [...current.overlays, overlay] }));
     setSelectedId(overlay.id);
-    openTab("text");
-    requestAnimationFrame(() => {
-      textInputRef.current?.focus();
-      textInputRef.current?.select();
-    });
+    if (openPanel) {
+      openTab("text");
+      requestAnimationFrame(() => {
+        textInputRef.current?.focus();
+        textInputRef.current?.select();
+      });
+    }
   };
 
   const addShape = (shape: ShapeKind) => {
@@ -909,6 +1259,10 @@ export default function EditingStudio() {
     const overlay: ShapeOverlay = {
       id: newId(),
       kind: "shape",
+      name: SHAPES[shape].label,
+      visible: true,
+      locked: false,
+      opacity: 1,
       x: position.x,
       y: position.y,
       rotation: 0,
@@ -925,12 +1279,16 @@ export default function EditingStudio() {
   /* ---------- Background removal ---------- */
 
   /** Runs a slow pixel operation after the "working" state has painted. */
-  const runCutout = (operation: () => HTMLCanvasElement | null, emptyMessage: string) => {
+  const runCutout = (
+    operation: () => HTMLCanvasElement | null,
+    emptyMessage: string,
+    apply: (mask: HTMLCanvasElement) => void = commitMask,
+  ) => {
     setWorking(true);
     window.setTimeout(() => {
       try {
         const result = operation();
-        if (result) commitMask(result);
+        if (result) apply(result);
         else showToast(emptyMessage);
       } catch {
         showToast("Could not edit this image's pixels. Try uploading it again.");
@@ -940,11 +1298,45 @@ export default function EditingStudio() {
     }, 20);
   };
 
+  /** Stores a cut-out mask for a photo layer (undoable, like the sticker's). */
+  const commitPhotoMask = (layerId: string, mask: HTMLCanvasElement) => {
+    const id = newId();
+    setMasks((current) => ({ ...current, [id]: mask }));
+    updateOverlay(layerId, { maskId: id });
+  };
+
+  const ensureStickerEditable = () => {
+    if (!settings.stickerLayer.visible) {
+      showToast("Show the sticker layer first.");
+      return false;
+    }
+    if (settings.stickerLayer.locked) {
+      showToast("Unlock the sticker layer first.");
+      return false;
+    }
+    return true;
+  };
+
   const removeWholeBackground = () => {
-    if (!image) return;
+    if (!image || !ensureStickerEditable()) return;
     runCutout(
       () => autoRemoveBackground(image, currentMask, tolerance),
       "No plain background found around the edges. Try a higher tolerance, or use the lasso.",
+    );
+  };
+
+  const removePhotoPlainBackground = (layer: ImageOverlay) => {
+    if (layer.locked) {
+      showToast("Unlock this photo layer first.");
+      return;
+    }
+    const asset = assets[layer.assetId];
+    if (!asset) return;
+    const mask = layer.maskId ? masks[layer.maskId] ?? null : null;
+    runCutout(
+      () => autoRemoveBackground(asset.image, mask, tolerance),
+      "No plain background found around this photo's edges. Try the AI remover.",
+      (result) => commitPhotoMask(layer.id, result),
     );
   };
 
@@ -963,19 +1355,37 @@ export default function EditingStudio() {
       canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not read this image."))), "image/png");
     });
 
-  /** AI cut-out, using the model files served by this app. */
-  const removeBackgroundWithAI = async () => {
-    if (!image || working) return;
-    const maskBefore = currentMask;
+  /**
+   * AI cut-out, using the model files served by this app. Works on the sticker, or on a
+   * photo layer when one is passed.
+   */
+  const removeBackgroundWithAI = async (layer?: ImageOverlay) => {
+    const target = layer ? assets[layer.assetId]?.image : image;
+    if (!target || working) return;
+    if (layer) {
+      if (layer.locked) {
+        showToast("Unlock this photo layer first.");
+        return;
+      }
+    } else if (!ensureStickerEditable()) {
+      return;
+    }
+    const maskBefore = layer ? (layer.maskId ? masks[layer.maskId] ?? null : null) : currentMask;
     setWorking(true);
     setAiProgress({ stage: "starting", fraction: 0 });
     try {
-      const photo = await imageAsPng(image);
+      const photo = await imageAsPng(target);
       const cutout = await runAiBackgroundRemoval(photo, setAiProgress);
       const bitmap = await createImageBitmap(cutout);
-      commitMask(combineAiMask(bitmap, image, maskBefore));
+      const mask = combineAiMask(bitmap, target, maskBefore);
       bitmap.close();
-      showToast("Background removed with AI. Use the eraser or restore brush to tidy the edges.");
+      if (layer) commitPhotoMask(layer.id, mask);
+      else commitMask(mask);
+      showToast(
+        layer
+          ? "Background removed from the photo with AI."
+          : "Background removed with AI. Use the eraser or restore brush to tidy the edges.",
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       showToast(
@@ -1015,13 +1425,22 @@ export default function EditingStudio() {
   const hitTest = (x: number, y: number) => {
     for (let index = settings.overlays.length - 1; index >= 0; index -= 1) {
       const overlay = settings.overlays[index];
+      if (!overlay.visible || overlay.locked) continue;
       if (overlayContains(overlay, x, y)) return overlay;
     }
     return null;
   };
 
   const insideSticker = (point: Point) =>
-    Boolean(rect && point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height);
+    Boolean(
+      settings.stickerLayer.visible &&
+        !settings.stickerLayer.locked &&
+        rect &&
+        point.x >= rect.x &&
+        point.x <= rect.x + rect.width &&
+        point.y >= rect.y &&
+        point.y <= rect.y + rect.height,
+    );
 
   const beginInteraction = (interaction: Interaction, element: Element, pointerId: number) => {
     interactionRef.current = interaction;
@@ -1032,6 +1451,11 @@ export default function EditingStudio() {
     if (event.button !== 0 || !image || !rect) return;
     const point = toScenePoint(event.clientX, event.clientY);
     event.preventDefault();
+
+    if (cutMode !== "none" && (!settings.stickerLayer.visible || settings.stickerLayer.locked)) {
+      showToast(settings.stickerLayer.locked ? "Unlock the sticker layer to cut it." : "Show the sticker layer to cut it.");
+      return;
+    }
 
     if (cutMode === "eraser" || cutMode === "restore") {
       const mask = createWorkingMask(image, currentMask);
@@ -1056,7 +1480,7 @@ export default function EditingStudio() {
     if (hit) {
       setSelectedId(hit.id);
       setStickerSelected(false);
-      openTab(hit.kind === "text" ? "text" : "shapes");
+      openTab(hit.kind === "text" ? "text" : hit.kind === "image" ? "photos" : "shapes");
       beginInteraction({ mode: "move", id: hit.id, pointerId: event.pointerId, dx: point.x - hit.x, dy: point.y - hit.y }, event.currentTarget, event.pointerId);
       return;
     }
@@ -1070,20 +1494,32 @@ export default function EditingStudio() {
   };
 
   const startLayerHandle = (event: PointerEvent<HTMLSpanElement>, mode: "resize" | "rotate") => {
-    if (!selected) return;
+    if (!selected || selected.locked) return;
     event.preventDefault();
     event.stopPropagation();
     if (mode === "resize") {
       const point = toScenePoint(event.clientX, event.clientY);
       const startDistance = Math.max(1, Math.hypot(point.x - selected.x, point.y - selected.y));
-      beginInteraction({ mode, id: selected.id, pointerId: event.pointerId, startSize: selected.size, startDistance }, event.currentTarget, event.pointerId);
+      beginInteraction(
+        {
+          mode,
+          id: selected.id,
+          pointerId: event.pointerId,
+          startSize: selected.kind === "image" ? 0 : selected.size,
+          startWidth: selected.kind === "image" ? selected.width : 0,
+          startHeight: selected.kind === "image" ? selected.height : 0,
+          startDistance,
+        },
+        event.currentTarget,
+        event.pointerId,
+      );
     } else {
       beginInteraction({ mode, id: selected.id, pointerId: event.pointerId }, event.currentTarget, event.pointerId);
     }
   };
 
   const startStretch = (event: PointerEvent<HTMLSpanElement>, handle: StretchHandle) => {
-    if (!rect) return;
+    if (!rect || settings.stickerLayer.locked || !settings.stickerLayer.visible) return;
     event.preventDefault();
     event.stopPropagation();
     const point = toScenePoint(event.clientX, event.clientY);
@@ -1158,6 +1594,16 @@ export default function EditingStudio() {
       updateOverlay(interaction.id, { x: point.x - interaction.dx, y: point.y - interaction.dy }, key);
     } else if (interaction.mode === "resize") {
       const distance = Math.hypot(point.x - overlay.x, point.y - overlay.y);
+      if (overlay.kind === "image") {
+        // Photos scale evenly, keeping their shape.
+        const factor = Math.max(16 / interaction.startWidth, Math.min(8000 / interaction.startWidth, distance / interaction.startDistance));
+        updateOverlay(
+          interaction.id,
+          { width: Math.round(interaction.startWidth * factor), height: Math.round(interaction.startHeight * factor) },
+          key,
+        );
+        return;
+      }
       const max = overlay.kind === "text" ? maxTextSize : maxShapeSize;
       const size = Math.round(Math.min(max, Math.max(8, (interaction.startSize * distance) / interaction.startDistance)));
       updateOverlay(interaction.id, { size }, key);
@@ -1208,7 +1654,7 @@ export default function EditingStudio() {
     }
     setExporting(true);
     try {
-      const canvas = renderExport(sticker, settings);
+      const canvas = renderExport(sticker, settings, overlayArt);
       if (!canvas) throw new Error("Canvas unavailable");
       canvas.toBlob((blob) => {
         setExporting(false);
@@ -1253,7 +1699,7 @@ export default function EditingStudio() {
   }
 
   let selectionBox: React.CSSProperties | null = null;
-  if (selected && screenScale) {
+  if (selected && selected.visible && screenScale) {
     const size = overlaySize(selected);
     const padding = 6;
     const width = size.width * screenScale + padding * 2;
@@ -1268,11 +1714,38 @@ export default function EditingStudio() {
   }
 
   const lassoPath = lassoPoints.map((point) => `${toScreen(point.x, "x").toFixed(1)},${toScreen(point.y, "y").toFixed(1)}`).join(" ");
-  const showStretchHandles = Boolean(stickerSelected && !selected && cutMode === "none");
-  const activeTool = tab === "text" || tab === "shapes" || tab === "effects" || tab === "background" || tab === "remove" ? tab : null;
+  const showStretchHandles = Boolean(
+    stickerSelected && !selected && cutMode === "none" && settings.stickerLayer.visible && !settings.stickerLayer.locked,
+  );
+  const activeTool = tools.some((tool) => tool.id === tab) ? tab : null;
   const layerCount = (kind: Overlay["kind"]) => settings.overlays.filter((overlay) => overlay.kind === kind).length;
   const stretched = Boolean(settings.sticker && image && (settings.sticker.width !== image.naturalWidth || settings.sticker.height !== image.naturalHeight));
   const activeCutMode = cutModes.find((mode) => mode.id === cutMode);
+
+  // Top-first rows for the Layers panel; the main sticker is the fixed bottom row.
+  const layerItems = useMemo<LayerListItem[]>(() => {
+    if (!image) return [];
+    const rows: LayerListItem[] = [...settings.overlays].reverse().map((overlay) => ({
+      id: overlay.id,
+      kind: overlay.kind,
+      name: overlay.name,
+      visible: overlay.visible,
+      locked: overlay.locked,
+      opacity: overlay.opacity,
+      thumbnail: overlay.kind === "image" ? assets[overlay.assetId]?.thumb : undefined,
+    }));
+    rows.push({
+      id: STICKER_LAYER_ID,
+      kind: "sticker",
+      name: settings.stickerLayer.name,
+      visible: settings.stickerLayer.visible,
+      locked: settings.stickerLayer.locked,
+      opacity: settings.stickerLayer.opacity,
+      thumbnail: stickerThumb ?? undefined,
+    });
+    return rows;
+  }, [image, settings.overlays, settings.stickerLayer, assets, stickerThumb]);
+  const selectedLayerId = stickerSelected && !selectedId ? STICKER_LAYER_ID : selectedId;
 
   let hint = "Click the sticker and drag to move it. Corner handles resize it evenly, side handles stretch it. Mouse wheel zooms.";
   if (cutMode !== "none" && activeCutMode) hint = `${activeCutMode.help} Tip: mouse wheel zooms, Space + drag moves the view, R rotates the view.`;
@@ -1281,7 +1754,8 @@ export default function EditingStudio() {
 
   return (
     <main className="page-content edit-page" ref={editorRef}>
-      <input ref={fileInputRef} type="file" accept={ACCEPTED_TYPES.join(",")} hidden onChange={onFileChange} />
+      <input ref={fileInputRef} type="file" accept={ACCEPTED_TYPES.join(",")} multiple={!image} hidden onChange={onFileChange} />
+      <input ref={photoInputRef} type="file" accept={ACCEPTED_TYPES.join(",")} multiple hidden onChange={onPhotoFileChange} />
 
       <div className="ed-layout">
         {/* Left: intro + tools */}
@@ -1301,9 +1775,15 @@ export default function EditingStudio() {
               >
                 <Icon name={tool.icon} />
                 {tool.label}
-                {(tool.id === "text" || tool.id === "shapes") && layerCount(tool.id === "text" ? "text" : "shape") > 0 ? (
-                  <span className="ed-count">{layerCount(tool.id === "text" ? "text" : "shape")}</span>
-                ) : null}
+                {(() => {
+                  if (tool.id === "layers") {
+                    const count = image ? settings.overlays.length + 1 : 0;
+                    return count > 0 ? <span className="ed-count">{count}</span> : null;
+                  }
+                  const kind = tool.id === "text" ? "text" : tool.id === "shapes" ? "shape" : tool.id === "photos" ? "image" : null;
+                  const count = kind ? layerCount(kind) : 0;
+                  return count > 0 ? <span className="ed-count">{count}</span> : null;
+                })()}
               </button>
             ))}
           </nav>
@@ -1312,6 +1792,12 @@ export default function EditingStudio() {
               <Icon name="i-upload" />
               {image ? "Replace sticker" : "Upload sticker"}
             </button>
+            {image && (
+              <button type="button" className="button button-secondary ed-upload" onClick={() => photoInputRef.current?.click()}>
+                <Icon name="i-gallery" />
+                Add photos
+              </button>
+            )}
             {image && (
               <button type="button" className="text-link ed-remove-link" disabled={working} onClick={removeImage}>
                 <Icon name="i-close" /> Remove image
@@ -1415,9 +1901,9 @@ export default function EditingStudio() {
                 {/* Editing marks: centred on the stage and turned with the view. */}
                 <div className="ed-layer" style={{ transform: camera.rotation ? `rotate(${camera.rotation}deg)` : undefined }}>
                 {exportBox && <span className="ed-export-box" style={exportBox} aria-hidden="true" />}
-                {stickerBox && (
+                {stickerBox && settings.stickerLayer.visible && (
                   <span className={`ed-sticker-box${showStretchHandles ? " is-active" : ""}`} style={stickerBox}>
-                    {cutMode === "none" && !panReady && (
+                    {cutMode === "none" && !panReady && !settings.stickerLayer.locked && (
                       <button
                         type="button"
                         className="ed-remove-image"
@@ -1444,21 +1930,35 @@ export default function EditingStudio() {
                 )}
                 {selectionBox && (
                   <span className="ed-layer-box" style={selectionBox}>
-                    <span
-                      className="ed-rotate-handle"
-                      role="presentation"
-                      title="Drag to rotate"
-                      onPointerDown={(event) => startLayerHandle(event, "rotate")}
-                    />
-                    {["tl", "tr", "bl", "br"].map((corner) => (
-                      <span
-                        key={corner}
-                        className={`ed-resize-handle ${corner}`}
-                        role="presentation"
-                        title="Drag to resize"
-                        onPointerDown={(event) => startLayerHandle(event, "resize")}
-                      />
-                    ))}
+                    {selected && !selected.locked && (
+                      <>
+                        <button
+                          type="button"
+                          className="ed-remove-image ed-remove-layer"
+                          aria-label="Delete layer"
+                          title="Delete (Del)"
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={() => removeOverlay(selected.id)}
+                        >
+                          <Icon name="i-close" />
+                        </button>
+                        <span
+                          className="ed-rotate-handle"
+                          role="presentation"
+                          title="Drag to rotate"
+                          onPointerDown={(event) => startLayerHandle(event, "rotate")}
+                        />
+                        {["tl", "tr", "bl", "br"].map((corner) => (
+                          <span
+                            key={corner}
+                            className={`ed-resize-handle ${corner}`}
+                            role="presentation"
+                            title="Drag to resize"
+                            onPointerDown={(event) => startLayerHandle(event, "resize")}
+                          />
+                        ))}
+                      </>
+                    )}
                   </span>
                 )}
                 {lassoPoints.length > 1 && (
@@ -1485,7 +1985,7 @@ export default function EditingStudio() {
               <button type="button" className="ed-empty" onClick={() => fileInputRef.current?.click()}>
                 <span className="upload-icon"><Icon name="i-upload" /></span>
                 <b>Drop a sticker here</b>
-                <span>or click to upload a PNG, JPG or WEBP</span>
+                <span>or click to upload a PNG, JPG or WEBP. Pick several to add the rest as photos.</span>
                 {loadError || paramError ? <small className="ed-error">{loadError || paramError}</small> : <small>Transparent PNGs give the cleanest border.</small>}
               </button>
             )}
@@ -1513,6 +2013,25 @@ export default function EditingStudio() {
           </div>
 
           <div className="ed-panel-body" id="ed-panel-body" role="tabpanel">
+            {tab === "layers" && (
+              <LayersPanel
+                items={layerItems}
+                selectedId={selectedLayerId}
+                hasImage={Boolean(image)}
+                onSelect={selectLayer}
+                onAddText={() => addText(false)}
+                onAddPhoto={() => photoInputRef.current?.click()}
+                onRename={renameLayer}
+                onToggleVisible={toggleLayerVisible}
+                onToggleLocked={toggleLayerLocked}
+                onSetOpacity={setLayerOpacity}
+                onMove={moveLayer}
+                onReorder={reorderLayer}
+                onDuplicate={duplicateLayer}
+                onDelete={deleteLayer}
+              />
+            )}
+
             {tab === "style" && (
               <>
                 <div className="ed-section">
@@ -1737,7 +2256,7 @@ export default function EditingStudio() {
                 <div className="ed-section">
                   <div className="ed-row">
                     <span className="ed-label">Text</span>
-                    <button type="button" className="button button-secondary ed-add" disabled={!image} onClick={addText}>
+                    <button type="button" className="button button-secondary ed-add" disabled={!image} onClick={() => addText()}>
                       + Add text
                     </button>
                   </div>
@@ -1836,6 +2355,147 @@ export default function EditingStudio() {
                     <div className="ed-section">
                       <button type="button" className="text-link ed-delete" onClick={() => removeOverlay(selectedText.id)}>
                         Delete text
+                      </button>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+
+            {tab === "photos" && (
+              <>
+                <div className="ed-section">
+                  <div className="ed-row">
+                    <span className="ed-label">Photos</span>
+                    <button type="button" className="button button-secondary ed-add" disabled={!image} onClick={() => photoInputRef.current?.click()}>
+                      + Add photos
+                    </button>
+                  </div>
+                  <p className="ed-note">
+                    {image
+                      ? "Add more pictures on top of the sticker. You can pick several at once, or drop them on the canvas."
+                      : "Upload a sticker first. You can pick several pictures: the first becomes the sticker and the rest become photos."}
+                  </p>
+                  {imageLayers.length > 0 && (
+                    <div className="ed-photo-list" role="listbox" aria-label="Photos on the canvas">
+                      {imageLayers.map((layer) => {
+                        const asset = assets[layer.assetId];
+                        return (
+                          <button
+                            key={layer.id}
+                            type="button"
+                            role="option"
+                            aria-selected={selectedId === layer.id}
+                            className={`ed-photo-item${selectedId === layer.id ? " selected" : ""}`}
+                            title={layer.name}
+                            onClick={() => {
+                              setSelectedId(layer.id);
+                              setStickerSelected(false);
+                            }}
+                          >
+                            {asset ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={asset.thumb} alt="" />
+                            ) : null}
+                            <span>{layer.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {selectedPhoto && (
+                  <>
+                    <div className="ed-section">
+                      <span className="ed-label">Size and angle</span>
+                      {(() => {
+                        const natural = assets[selectedPhoto.assetId]?.image.naturalWidth ?? selectedPhoto.width;
+                        const percent = Math.round((selectedPhoto.width / natural) * 100);
+                        return (
+                          <Slider
+                            id="ed-photo-size"
+                            label="Size"
+                            value={Math.min(300, Math.max(5, percent))}
+                            min={5}
+                            max={300}
+                            unit="%"
+                            onChange={(value) => {
+                              const ratio = selectedPhoto.height / selectedPhoto.width;
+                              const width = Math.max(16, Math.round((natural * value) / 100));
+                              updateOverlay(selectedPhoto.id, { width, height: Math.max(16, Math.round(width * ratio)) }, `size-${selectedPhoto.id}`);
+                            }}
+                          />
+                        );
+                      })()}
+                      <Slider
+                        id="ed-photo-rotation"
+                        label="Rotation"
+                        value={selectedPhoto.rotation}
+                        min={-180}
+                        max={180}
+                        unit="°"
+                        onChange={(rotation) => updateOverlay(selectedPhoto.id, { rotation }, `rotate-${selectedPhoto.id}`)}
+                      />
+                      <span className="ed-sublabel ed-gap">Order</span>
+                      <div className="ed-segmented ed-align">
+                        <button
+                          type="button"
+                          disabled={settings.overlays[settings.overlays.length - 1]?.id === selectedPhoto.id}
+                          onClick={() => moveLayer(selectedPhoto.id, 1)}
+                        >
+                          Bring forward
+                        </button>
+                        <button
+                          type="button"
+                          disabled={settings.overlays[0]?.id === selectedPhoto.id}
+                          onClick={() => moveLayer(selectedPhoto.id, -1)}
+                        >
+                          Send backward
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="ed-section">
+                      <span className="ed-label">Background</span>
+                      <button
+                        type="button"
+                        className="button button-primary ed-full"
+                        disabled={working}
+                        onClick={() => void removeBackgroundWithAI(selectedPhoto)}
+                      >
+                        {working && aiProgress ? "Removing…" : "Remove background with AI"}
+                      </button>
+                      {aiProgress && (
+                        <div className="ed-ai-progress" role="status" aria-live="polite">
+                          <span>{describeAiStage(aiProgress.stage)}</span>
+                          <div className="ed-ai-track">
+                            <div style={{ width: `${Math.round(aiProgress.fraction * 100)}%` }} />
+                          </div>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        className="button button-secondary ed-full"
+                        disabled={working}
+                        onClick={() => removePhotoPlainBackground(selectedPhoto)}
+                      >
+                        Remove plain background
+                      </button>
+                      <button
+                        type="button"
+                        className="text-link ed-reset"
+                        disabled={!selectedPhoto.maskId}
+                        onClick={() => updateOverlay(selectedPhoto.id, { maskId: null })}
+                      >
+                        Restore the whole photo
+                      </button>
+                      <small className="ed-field-hint">The eraser, lasso and magic eraser work on the main sticker.</small>
+                    </div>
+
+                    <div className="ed-section">
+                      <button type="button" className="text-link ed-delete" onClick={() => removeOverlay(selectedPhoto.id)}>
+                        Delete photo
                       </button>
                     </div>
                   </>
