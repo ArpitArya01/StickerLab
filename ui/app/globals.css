@@ -285,6 +285,9 @@ img { max-width: 100%; }
 .ed-upload { width: 100%; }
 .ed-create-link { color: var(--purple); font-size: 11.5px; font-weight: 700; text-align: center; }
 .ed-create-link span { margin-left: 4px; }
+.ed-remove-link { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 2px 0; color: #c2453a; font-size: 12px; }
+.ed-remove-link .icon { width: 14px; height: 14px; }
+.ed-remove-link:disabled { opacity: .5; cursor: wait; }
 
 .ed-canvas-card { display: flex; flex-direction: column; overflow: hidden; min-height: calc(100vh - 76px - 92px); }
 .ed-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
@@ -310,6 +313,11 @@ img { max-width: 100%; }
 .ed-sticker-box { position: absolute; pointer-events: none; }
 .ed-sticker-box.is-active { outline: 1.5px solid #4f7cf6; }
 .ed-sticker-box .ed-handle { pointer-events: auto; touch-action: none; }
+/* Remove-image button: just outside the top-right corner, clear of the resize handle. */
+.ed-remove-image { position: absolute; top: -14px; left: 100%; display: grid; place-items: center; width: 28px; height: 28px; margin-left: 14px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #e5484d; color: #fff; box-shadow: 0 3px 8px #2a1f4040; pointer-events: auto; transform: translate(-50%, -50%); transition: transform .15s, background .15s; }
+.ed-remove-image:hover:not(:disabled) { background: #c93b40; transform: translate(-50%, -50%) scale(1.08); }
+.ed-remove-image:disabled { opacity: .5; cursor: wait; }
+.ed-remove-image .icon { width: 15px; height: 15px; stroke-width: 2.6; }
 .ed-handle.tl, .ed-handle.br { cursor: nwse-resize; }
 .ed-handle.tr, .ed-handle.bl { cursor: nesw-resize; }
 .ed-handle.tm, .ed-handle.bm { cursor: ns-resize; }

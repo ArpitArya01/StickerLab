@@ -297,6 +297,8 @@ export default function EditingStudio() {
   const { showToast } = useToast();
 
   const [uploadedSource, setUploadedSource] = useState<ImageSource | null>(null);
+  /** A ?src= link the user removed; it must not load again until the URL changes. */
+  const [dismissedSrc, setDismissedSrc] = useState<string | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryState>({ past: [], present: DEFAULT_SETTINGS, future: [], group: null });
@@ -345,10 +347,15 @@ export default function EditingStudio() {
   const currentMask = settings.maskId ? masks[settings.maskId] ?? null : null;
 
   // A generated sticker can be passed as ?src=/outputs/...; an upload replaces it.
+  // Removing the image dismisses that link so it doesn't load again.
   const srcParam = searchParams.get("src");
-  const paramSource = useMemo(() => safeSourceFromParam(srcParam), [srcParam]);
+  const paramSource = useMemo(
+    () => (srcParam && srcParam === dismissedSrc ? null : safeSourceFromParam(srcParam)),
+    [srcParam, dismissedSrc],
+  );
   const source = uploadedSource ?? paramSource;
-  const paramError = srcParam && !paramSource && !uploadedSource ? "That sticker link is not valid. Upload a sticker instead." : null;
+  const paramError =
+    srcParam && srcParam !== dismissedSrc && !paramSource && !uploadedSource ? "That sticker link is not valid. Upload a sticker instead." : null;
 
   // The sticker after background removal. During a brush stroke the live mask is shown.
   const sticker = useMemo<StickerSource | null>(() => {
@@ -706,6 +713,33 @@ export default function EditingStudio() {
   const onFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     openFile(event.target.files?.[0]);
     event.target.value = "";
+  };
+
+  /** Removes the image and every edit, back to the empty "Drop a sticker here" canvas. */
+  const removeImage = () => {
+    if (working) return;
+    const hasEdits = history.past.length > 0 || settings.overlays.length > 0;
+    if (hasEdits && !window.confirm("Remove this image? Your edits to it will be lost.")) return;
+    interactionRef.current = null;
+    setUploadedSource(null);
+    setImage(null);
+    setLoadError(null);
+    setMasks({});
+    setLiveMask(null);
+    setSelectedId(null);
+    setStickerSelected(true);
+    setCutMode("none");
+    setLassoPoints([]);
+    setBrushCursor(null);
+    setHistory({ past: [], present: DEFAULT_SETTINGS, future: [], group: null });
+    needsFitRef.current = true;
+    if (srcParam) {
+      setDismissedSrc(srcParam);
+      // Drop ?src= from the address bar so a refresh doesn't bring the image back.
+      // Next.js keeps useSearchParams in sync with the native history API.
+      window.history.replaceState(null, "", "/editing");
+    }
+    showToast("Image removed. Upload or drop a new one.");
   };
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -1278,6 +1312,11 @@ export default function EditingStudio() {
               <Icon name="i-upload" />
               {image ? "Replace sticker" : "Upload sticker"}
             </button>
+            {image && (
+              <button type="button" className="text-link ed-remove-link" disabled={working} onClick={removeImage}>
+                <Icon name="i-close" /> Remove image
+              </button>
+            )}
             <Link className="ed-create-link" href="/create">or create a new pack <span>→</span></Link>
           </div>
         </aside>
@@ -1378,6 +1417,19 @@ export default function EditingStudio() {
                 {exportBox && <span className="ed-export-box" style={exportBox} aria-hidden="true" />}
                 {stickerBox && (
                   <span className={`ed-sticker-box${showStretchHandles ? " is-active" : ""}`} style={stickerBox}>
+                    {cutMode === "none" && !panReady && (
+                      <button
+                        type="button"
+                        className="ed-remove-image"
+                        aria-label="Remove image"
+                        title="Remove image"
+                        disabled={working}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={removeImage}
+                      >
+                        <Icon name="i-close" />
+                      </button>
+                    )}
                     {showStretchHandles &&
                       STRETCH_HANDLES.map((handle) => (
                         <span
