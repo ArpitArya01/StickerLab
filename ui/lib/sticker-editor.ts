@@ -715,6 +715,115 @@ function maskFromKeep(keep: Uint8ClampedArray, mask: HTMLCanvasElement | null, w
 }
 
 /**
+ * Cleans an AI cut-out's alpha channel (one byte per pixel, edited in place).
+ *
+ * The small quantised model leaves speckles of half-kept background around the
+ * subject. Real subjects are a few large connected areas, so:
+ *  - very faint pixels are dropped,
+ *  - solid areas much smaller than the largest one are removed as noise,
+ *  - soft edge pixels are kept only next to a part that stays.
+ */
+export function cleanAiAlpha(alpha: Uint8ClampedArray, width: number, height: number) {
+  const total = width * height;
+  const SOLID = 128;
+  for (let index = 0; index < total; index += 1) if (alpha[index] < 40) alpha[index] = 0;
+
+  // Label solid connected areas (4-neighbour flood fill).
+  const label = new Int32Array(total).fill(-1);
+  const sizes: number[] = [];
+  const queue = new Int32Array(total);
+  for (let start = 0; start < total; start += 1) {
+    if (alpha[start] < SOLID || label[start] !== -1) continue;
+    const id = sizes.length;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = start;
+    label[start] = id;
+    while (head < tail) {
+      const index = queue[head++];
+      const x = index % width;
+      const visit = (next: number) => {
+        if (alpha[next] >= SOLID && label[next] === -1) {
+          label[next] = id;
+          queue[tail++] = next;
+        }
+      };
+      if (x > 0) visit(index - 1);
+      if (x < width - 1) visit(index + 1);
+      if (index >= width) visit(index - width);
+      if (index < total - width) visit(index + width);
+    }
+    sizes.push(tail);
+  }
+  if (!sizes.length) return alpha;
+
+  // Keep areas at least 2% the size of the largest (text and separate parts survive).
+  const largest = Math.max(...sizes);
+  const keepArea = sizes.map((size) => size >= Math.max(64, largest * 0.02));
+
+  // Distance to a kept area, up to 3 pixels, for the soft edge.
+  const near = new Uint8Array(total);
+  let frontier: number[] = [];
+  for (let index = 0; index < total; index += 1) {
+    if (label[index] !== -1 && keepArea[label[index]]) {
+      near[index] = 1;
+      frontier.push(index);
+    }
+  }
+  for (let step = 0; step < 3; step += 1) {
+    const next: number[] = [];
+    for (const index of frontier) {
+      const x = index % width;
+      const neighbours = [x > 0 ? index - 1 : -1, x < width - 1 ? index + 1 : -1, index - width, index + width];
+      for (const n of neighbours) {
+        if (n < 0 || n >= total || near[n]) continue;
+        near[n] = 1;
+        next.push(n);
+      }
+    }
+    frontier = next;
+  }
+
+  for (let index = 0; index < total; index += 1) {
+    if (label[index] !== -1) {
+      if (!keepArea[label[index]]) alpha[index] = 0;
+    } else if (!near[index]) {
+      alpha[index] = 0;
+    }
+  }
+  return alpha;
+}
+
+/**
+ * Applies an AI cut-out (a PNG whose alpha marks the subject) on top of the current
+ * mask, so earlier erasing is kept and the result can be undone or touched up.
+ */
+export function combineAiMask(cutout: CanvasImageSource, image: HTMLImageElement, mask: HTMLCanvasElement | null) {
+  const width = image.naturalWidth;
+  const height = image.naturalHeight;
+  const canvas = makeCanvas(width, height);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("Canvas unavailable");
+  ctx.drawImage(cutout, 0, 0, width, height);
+  const source = ctx.getImageData(0, 0, width, height).data;
+  const aiAlpha = new Uint8ClampedArray(width * height);
+  for (let index = 0; index < aiAlpha.length; index += 1) aiAlpha[index] = source[index * 4 + 3];
+  cleanAiAlpha(aiAlpha, width, height);
+  const previous = mask ? readPixels(mask, width, height).data : null;
+  const result = new ImageData(width, height);
+  for (let index = 0; index < width * height; index += 1) {
+    const before = previous ? previous[index * 4 + 3] : 255;
+    result.data[index * 4] = 255;
+    result.data[index * 4 + 1] = 255;
+    result.data[index * 4 + 2] = 255;
+    result.data[index * 4 + 3] = Math.round((before * aiAlpha[index]) / 255);
+  }
+  const maskCanvas = makeCanvas(width, height);
+  maskCanvas.getContext("2d")?.putImageData(result, 0, 0);
+  return maskCanvas;
+}
+
+/**
  * Removes the background automatically, starting from the image border. Only border pixels
  * that match the background colours start the fill, so a subject touching the edge survives.
  */

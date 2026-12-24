@@ -323,6 +323,10 @@ img { max-width: 100%; }
 .ed-working { position: absolute; top: 12px; left: 50%; padding: 6px 12px; border-radius: 99px; background: #26212f; color: #fff; font-size: 11px; font-weight: 700; transform: translateX(-50%); pointer-events: none; }
 .ed-dimensions { color: #6f6879; font-size: 11.5px; font-weight: 700; }
 .ed-full { width: 100%; margin-top: 12px; }
+.ed-ai-progress { margin-top: 12px; }
+.ed-ai-progress > span { display: block; margin-bottom: 6px; color: #6f6879; font-size: 11.5px; font-weight: 600; }
+.ed-ai-track { height: 6px; overflow: hidden; border-radius: 99px; background: #ece9f0; }
+.ed-ai-track div { width: 0; height: 100%; border-radius: inherit; background: var(--purple); transition: width .2s; }
 .ed-cut-modes { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 11px; }
 .ed-cut-mode { min-height: 36px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfafd; color: #4c4656; font-size: 12px; font-weight: 700; text-align: left; }
 .ed-cut-mode:hover:not(:disabled) { border-color: #cfc3eb; color: var(--purple); }

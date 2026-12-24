@@ -5,12 +5,14 @@ import { useSearchParams } from "next/navigation";
 import { ChangeEvent, DragEvent, PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon, { IconName } from "./Icon";
 import { useToast } from "./ToastProvider";
+import { AiProgress, describeAiStage, removeBackgroundWithAi as runAiBackgroundRemoval } from "@/lib/background-ai";
 import {
   applyLasso,
   applyMask,
   autoRemoveBackground,
   Bounds,
   Camera,
+  combineAiMask,
   createWorkingMask,
   DEFAULT_SETTINGS,
   EditSettings,
@@ -317,6 +319,7 @@ export default function EditingStudio() {
   const [dragOver, setDragOver] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [working, setWorking] = useState(false);
+  const [aiProgress, setAiProgress] = useState<AiProgress | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [handTool, setHandTool] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
@@ -909,6 +912,47 @@ export default function EditingStudio() {
       () => autoRemoveBackground(image, currentMask, tolerance),
       "No plain background found around the edges. Try a higher tolerance, or use the lasso.",
     );
+  };
+
+  /** The photo as a PNG, sent to the in-browser AI model. Nothing leaves the device. */
+  const imageAsPng = (source: HTMLImageElement) =>
+    new Promise<Blob>((resolve, reject) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = source.naturalWidth;
+      canvas.height = source.naturalHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        reject(new Error("Canvas unavailable"));
+        return;
+      }
+      ctx.drawImage(source, 0, 0);
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not read this image."))), "image/png");
+    });
+
+  /** AI cut-out, using the model files served by this app. */
+  const removeBackgroundWithAI = async () => {
+    if (!image || working) return;
+    const maskBefore = currentMask;
+    setWorking(true);
+    setAiProgress({ stage: "starting", fraction: 0 });
+    try {
+      const photo = await imageAsPng(image);
+      const cutout = await runAiBackgroundRemoval(photo, setAiProgress);
+      const bitmap = await createImageBitmap(cutout);
+      commitMask(combineAiMask(bitmap, image, maskBefore));
+      bitmap.close();
+      showToast("Background removed with AI. Use the eraser or restore brush to tidy the edges.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      showToast(
+        /fetch|network|load|404/i.test(message)
+          ? "The AI model could not be loaded. In the ui folder run: npm run models:download"
+          : `The AI background remover could not process this image. ${message}`,
+      );
+    } finally {
+      setWorking(false);
+      setAiProgress(null);
+    }
   };
 
   /** Scene point → pixel of the original image, taking move and stretch into account. */
@@ -1539,15 +1583,38 @@ export default function EditingStudio() {
             {tab === "remove" && (
               <>
                 <div className="ed-section">
-                  <span className="ed-label">Remove background</span>
-                  <p className="ed-note">Erases the plain area around the sticker, starting from the image edges.</p>
+                  <span className="ed-label">AI background remover</span>
+                  <p className="ed-note">
+                    Finds the subject with AI and removes everything else. It runs in your browser, so the photo is not uploaded. The model is included with StickerLab, with no API key or third-party download.
+                  </p>
                   <button
                     type="button"
                     className="button button-primary ed-full"
                     disabled={!image || working}
+                    onClick={() => void removeBackgroundWithAI()}
+                  >
+                    {working && aiProgress ? "Removing…" : "Remove background with AI"}
+                  </button>
+                  {aiProgress && (
+                    <div className="ed-ai-progress" role="status" aria-live="polite">
+                      <span>{describeAiStage(aiProgress.stage)}</span>
+                      <div className="ed-ai-track">
+                        <div style={{ width: `${Math.round(aiProgress.fraction * 100)}%` }} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="ed-section">
+                  <span className="ed-label">Quick colour remover</span>
+                  <p className="ed-note">No AI: erases the plain area around the sticker that matches the border colour.</p>
+                  <button
+                    type="button"
+                    className="button button-secondary ed-full"
+                    disabled={!image || working}
                     onClick={removeWholeBackground}
                   >
-                    {working ? "Working…" : "Remove background"}
+                    {working && !aiProgress ? "Working…" : "Remove plain background"}
                   </button>
                   <Slider
                     id="ed-tolerance"

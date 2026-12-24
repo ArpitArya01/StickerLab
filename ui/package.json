@@ -4,12 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/download-bg-models.mjs --optional",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "models:download": "node scripts/download-bg-models.mjs"
   },
   "dependencies": {
+    "@imgly/background-removal": "1.7.0",
     "next": "16.5.2",
+    "onnxruntime-web": "1.21.0-dev.20250206-d981b153d3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

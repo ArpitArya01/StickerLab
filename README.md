@@ -20,7 +20,19 @@ StickerLab turns one prompt into a 4×4 sheet containing 16 planned sticker desi
 - Regenerate one selected sticker with a separate FLUX.1 Schnell request.
 - Preview adjustable outline color and thickness in the results gallery.
 
-The outline controls currently affect the on-screen preview only; they do not rewrite the downloaded PNG. Full crop/rotate editing, persistent outline rendering, AI background removal, WhatsApp/Telegram export, accounts and history are not included in this build yet.
+The outline controls currently affect the on-screen preview only; they do not rewrite the downloaded PNG. Use the Editing Studio for edits that are saved into the PNG.
+
+### Editing Studio (`/editing`)
+- Open it from the sidebar (**Edit**) or the **Edit** button on any generated sticker.
+- Move, stretch and resize the sticker; add text and shapes; border, shadow, background colour, adjustments and filters; undo/redo; PNG export.
+- **Remove → Remove background with AI** uses `@imgly/background-removal` (the same browser-based remover as Stickerer). It runs in the user's browser and the photo is not uploaded. The model and ONNX Runtime are served from `ui/public/models/imgly`, so no API key or third-party CDN is used at runtime.
+  - Model files are downloaded by `npm run models:download` in `ui/` (about 54 MB, one time). `setup_windows.bat` runs it, and `npm run build` runs it automatically as a `prebuild` step, so Vercel deployments include the model. Each file is checked against its SHA-256 hash.
+  - If the download fails during a build, the build still succeeds and only the AI button is unavailable.
+  - Only the small quantised model `isnet_quint8` (42 MB) and the ONNX Runtime CPU build (11 MB) are used. A cleanup step removes the small specks the quantised model leaves in the background.
+  - The model files are gitignored because they are large.
+  - Model files are cached by the browser for a year (their names are content hashes), so returning users don't download them again. The `/editing` page is cross-origin isolated so the model can use several CPU threads.
+  - `@imgly/background-removal` 1.7.0 depends on a `zod` version with advisory [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Only the editor's own fixed config passes through it, never user input. There is no fixed release yet.
+- Touch-up tools: eraser and restore brushes, magic eraser, lasso, and a quick colour remover for plain backgrounds.
 
 ## Models and fallback behavior
 

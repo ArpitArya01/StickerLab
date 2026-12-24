@@ -34,6 +34,11 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+if not exist "public\models\imgly\resources.json" (
+  echo Downloading the local AI background-removal model, about 54 MB, one time...
+  call node scripts/download-bg-models.mjs
+  if errorlevel 1 echo The AI model download failed. The rest of StickerLab still works. Run "npm run models:download" in the ui folder later to retry.
+)
 
 if "%ENV_CREATED%"=="1" (
   echo.

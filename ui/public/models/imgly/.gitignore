@@ -1,0 +1,5 @@
+# Model binaries are downloaded by `npm run models:download` and kept out of git.
+# Run that command after cloning, or use setup_windows.bat.
+*
+!.gitignore
+!README.md
