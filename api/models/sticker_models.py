@@ -45,11 +45,11 @@ class StickerPlan(BaseModel):
             if not self.clarification_message.strip():
                 raise ValueError("A clarification message is required when clarification_required is true.")
             return self
-        if len(self.stickers) != 16:
-            raise ValueError(f"The planner must return exactly 16 stickers; received {len(self.stickers)}.")
+        if len(self.stickers) not in (1, 16):
+            raise ValueError(f"The planner must return exactly 16 stickers (or 1 for a single sticker); received {len(self.stickers)}.")
         numbers = [sticker.number for sticker in self.stickers]
-        if sorted(numbers) != list(range(1, 17)):
-            raise ValueError("Sticker numbers must be unique and cover every number from 1 to 16.")
+        if sorted(numbers) != list(range(1, len(self.stickers) + 1)):
+            raise ValueError(f"Sticker numbers must be unique and cover every number from 1 to {len(self.stickers)}.")
         if not self.character_description.strip() or not self.overall_style.strip() or not self.overall_theme.strip():
             raise ValueError("Character description, overall style and overall theme are required.")
         return self

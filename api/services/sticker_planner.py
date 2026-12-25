@@ -272,3 +272,26 @@ def create_sticker_plan(user_prompt: str) -> StickerPlan:
         stickers=plan_items,
     )
     return validate_requested_assignments(plan)
+
+
+def create_single_sticker_plan(user_prompt: str) -> StickerPlan:
+    """Build a one-sticker plan. The user's whole idea is the scene; nothing is invented."""
+    subject = _subject_description(user_prompt, {})
+    style = _choose_style(user_prompt)
+    palette = _choose_palette(user_prompt)
+    scene = re.sub(r"\s+", " ", user_prompt).strip()[:500]
+    item = _make_item(
+        1, subject, style, palette, scene,
+        _infer_expression(scene, "Expression that suits the requested idea"),
+        scene[:160], "A simple setting that supports the idea", scene,
+    )
+    plan = StickerPlan(
+        character_description=subject,
+        overall_style=style,
+        overall_theme=f"A single sticker based on {subject}.",
+        color_palette=palette,
+        consistency_rules=["Create one standalone sticker, never a contact sheet.", "Use a clean white die-cut sticker outline and a simple uncluttered composition."],
+        requested_assignments=[RequestedAssignment(scene=scene, sticker_number=1, target_count=1)],
+        stickers=[item],
+    )
+    return validate_requested_assignments(plan)

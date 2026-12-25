@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import EditingStudio from "@/components/EditingStudio";
+import EditingStudioRoute from "@/components/EditingStudioRoute";
 
 export const metadata: Metadata = {
   title: "Editing Studio",
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default function EditingPage() {
   return (
     <Suspense fallback={<main className="page-content edit-page" aria-busy="true" />}>
-      <EditingStudio />
+      <EditingStudioRoute />
     </Suspense>
   );
 }

@@ -140,3 +140,21 @@ def build_generation_prompt(plan: StickerPlan, sticker) -> str:
         f"STICKER {sticker.number}: {sticker.scene}. {sticker.expression}. "
         f"{sticker.action}. {sticker.generation_prompt}"
     )
+
+
+def build_single_sticker_prompt(plan: StickerPlan, reference_mode: str = "none", user_prompt: str = "") -> str:
+    """Prompt for one standalone sticker (no grid, no contact sheet)."""
+    idea = user_prompt.strip() or plan.character_description
+    prompt = (
+        f"Create ONE single, standalone sticker: {idea}\n\n"
+        "Rules: exactly one subject, centered and fully visible, with a clean white die-cut sticker border and a plain "
+        "white or very simple background. Bold clean outlines, vivid colors, high quality, in the style the user asked for. "
+        "Do not make a grid, collage, sheet or several variations. Only include text if the idea asks for it, and spell it exactly."
+    )
+    if REALISTIC_RE.search(idea) and not OTHER_STYLE_RE.search(idea):
+        prompt = "STYLE REQUIREMENT: PHOTOREALISTIC, like a real photograph, not a cartoon or illustration. " + prompt
+    if reference_mode == "same_character":
+        prompt = "REFERENCE IMAGE 0 IS THE CHARACTER IDENTITY SOURCE. Keep the same recognizable person, pet or character, including defining features, markings, colors and accessories. " + prompt
+    elif reference_mode == "style_reference":
+        prompt = "REFERENCE IMAGE 0 IS A STYLE REFERENCE ONLY. Borrow its visual treatment, palette and texture; do not copy its subject unless the idea asks for it. " + prompt
+    return prompt

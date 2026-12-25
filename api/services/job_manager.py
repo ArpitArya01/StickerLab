@@ -5,13 +5,13 @@ from typing import Dict
 
 from config import Settings
 from models.job_models import StickerJob, StickerFailure
-from services.sticker_planner import create_sticker_plan
-from services.image_service import split_contact_sheet, empty_cells
+from services.sticker_planner import create_sticker_plan, create_single_sticker_plan
+from services.image_service import split_contact_sheet, empty_cells, save_sticker_png
 from services.image_provider import generate_pack_image, FAL_LABEL
 from services.fal_service import fal_is_configured
 from services.grid_template import make_grid_template
-from services.prompt_builder import build_contact_sheet_prompt
-from utils.file_utils import ensure_job_dir
+from services.prompt_builder import build_contact_sheet_prompt, build_single_sticker_prompt
+from utils.file_utils import ensure_job_dir, sticker_filename
 from utils.error_handler import IntegrationError
 
 logger = logging.getLogger("stickerlab.jobs")
@@ -85,6 +85,51 @@ async def _generate_contact_sheet(job: StickerJob, settings: Settings) -> None:
             job.reference_path = None
 
 
+def _cleanup_reference(job: StickerJob) -> None:
+    if job.reference_path:
+        try:
+            Path(job.reference_path).unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove temporary reference image for job %s", job.job_id)
+        job.reference_path = None
+
+
+async def _generate_single_sticker(job: StickerJob, settings: Settings) -> None:
+    """Make one provider request for one standalone sticker and save it as sticker 1."""
+    if job.plan is None:
+        raise RuntimeError("A validated plan is required before image generation.")
+    job_dir = ensure_job_dir(settings.outputs_dir, job.job_id)
+    job.current_step = "Generating your sticker"
+    job.message = "The image provider is generating your sticker."
+    try:
+        reference_bytes = Path(job.reference_path).read_bytes() if job.reference_path and Path(job.reference_path).is_file() else None
+        prompt = build_single_sticker_prompt(job.plan, job.reference_mode, job.prompt)
+        image_bytes, provider, notice = await generate_pack_image(prompt, 0, settings, reference_bytes, job.reference_mode)
+        job.provider_used = provider
+        job.provider_notice = notice
+        destination = save_sticker_png(image_bytes, job_dir / sticker_filename(1))
+        job.image_paths = {1: str(destination.resolve())}
+        job.completed = 1
+        job.failed = 0
+        job.failures = []
+        job.status = "completed"
+        job.message = "Your sticker is ready."
+        job.current_step = "Sticker completed"
+        logger.info("Job %s: single sticker generated with %s", job.job_id, provider)
+    except Exception as exc:
+        user_message = exc.user_message if isinstance(exc, IntegrationError) else "The sticker image could not be saved. Please try again."
+        job.image_paths = {}
+        job.completed = 0
+        job.failed = 1
+        job.failures = [StickerFailure(number=1, scene=job.plan.stickers[0].scene, message=user_message)]
+        job.status = "failed"
+        job.message = "The sticker could not be created. " + user_message
+        job.current_step = "Sticker generation failed"
+        logger.warning("Job %s single-sticker generation failed (%s): %s", job.job_id, type(exc).__name__, str(exc))
+    finally:
+        _cleanup_reference(job)
+
+
 async def run_generation_job(job_id: str, settings: Settings) -> None:
     """Plan a new job and generate one contact sheet for its 16 stickers."""
     job = JOBS.get(job_id)
@@ -94,7 +139,8 @@ async def run_generation_job(job_id: str, settings: Settings) -> None:
         job.status = "planning"
         job.current_step = "Preparing your idea and planning 16 stickers"
         job.message = "StickerLab is preparing the 16 sticker designs."
-        plan = create_sticker_plan(job.prompt)
+        single = job.mode == "single"
+        plan = create_single_sticker_plan(job.prompt) if single else create_sticker_plan(job.prompt)
         job.plan = plan
         if plan.clarification_required:
             job.status = "clarification_required"
@@ -102,6 +148,9 @@ async def run_generation_job(job_id: str, settings: Settings) -> None:
             job.message = plan.clarification_message
             return
         job.status = "processing"
+        if single:
+            await _generate_single_sticker(job, settings)
+            return
         job.current_step = "Generating one 4x4 image sheet"
         await _generate_contact_sheet(job, settings)
     except IntegrationError as exc:
@@ -133,6 +182,11 @@ async def retry_failed_generation_job(job_id: str, settings: Settings) -> None:
     job.failures = []
     job.completed = 0
     job.image_paths = {}
+    if job.mode == "single":
+        job.current_step = "Generating your sticker again"
+        job.message = "Retrying your sticker."
+        await _generate_single_sticker(job, settings)
+        return
     job.current_step = "Regenerating the complete 4x4 sheet"
     job.message = "Retrying one image request for the complete 16-sticker pack."
     await _generate_contact_sheet(job, settings)

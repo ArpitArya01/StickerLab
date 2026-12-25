@@ -15,6 +15,7 @@ class StickerJob(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     job_id: str
     prompt: str
+    mode: str = "pack"  # "pack" (16 stickers from one sheet) or "single" (one sticker)
     reference_mode: str = "none"
     reference_path: Optional[str] = None
     provider_used: str = ""

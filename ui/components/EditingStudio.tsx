@@ -5,7 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { ChangeEvent, DragEvent, PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon, { IconName } from "./Icon";
 import { useToast } from "./ToastProvider";
+import ColorWheel from "./ColorWheel";
 import LayersPanel, { type LayerListItem } from "./LayersPanel";
+import { fontOptions } from "@/lib/fonts";
 import { AiProgress, describeAiStage, removeBackgroundWithAi as runAiBackgroundRemoval } from "@/lib/background-ai";
 import {
   applyLasso,
@@ -18,10 +20,11 @@ import {
   DEFAULT_SETTINGS,
   EditSettings,
   effectPresets,
-  eraseSimilarArea,
   exportBounds,
   ImageOverlay,
   LayerMeta,
+  LayerStyle,
+  layerStyle,
   MIN_STICKER_SIZE,
   Overlay,
   OverlayArt,
@@ -45,7 +48,7 @@ import {
 } from "@/lib/sticker-editor";
 
 type Tab = "style" | "adjust" | "effects" | "text" | "shapes" | "photos" | "layers" | "background" | "remove";
-type CutMode = "none" | "eraser" | "restore" | "wand" | "lasso-keep" | "lasso-erase";
+type CutMode = "none" | "eraser" | "restore" | "lasso-keep" | "lasso-erase";
 type StretchHandle = "tl" | "tm" | "tr" | "ml" | "mr" | "bl" | "bm" | "br";
 
 /** `group` marks the change being merged into one undo step (a slider drag, typing, a drag on the canvas). */
@@ -65,8 +68,8 @@ type Interaction =
   | { mode: "rotate"; id: string; pointerId: number }
   | { mode: "move-sticker"; pointerId: number; start: Bounds; startPoint: Point }
   | { mode: "stretch"; pointerId: number; handle: StretchHandle; start: Bounds; startPoint: Point }
-  | { mode: "lasso"; pointerId: number }
-  | { mode: "brush"; pointerId: number; last: Point; mask: HTMLCanvasElement };
+  | { mode: "lasso"; pointerId: number; layerId: string | null }
+  | { mode: "brush"; pointerId: number; last: Point; mask: HTMLCanvasElement; layerId: string | null };
 
 const HISTORY_LIMIT = 100;
 /** Zoom levels in percent of real pixels (100% = one sticker pixel per screen pixel). */
@@ -126,20 +129,11 @@ const paintSwatches = [
   { value: "#e93d82", label: "Pink" },
 ];
 
-const fontOptions = [
-  { label: "DM Sans", value: '"DM Sans", sans-serif' },
-  { label: "Space Grotesk", value: '"Space Grotesk", sans-serif' },
-  { label: "Impact", value: 'Impact, "Arial Black", sans-serif' },
-  { label: "Comic", value: '"Comic Sans MS", "Comic Neue", cursive' },
-  { label: "Georgia", value: "Georgia, serif" },
-];
-
 const shapeOptions = SHAPE_KINDS.map((id) => ({ id, label: SHAPES[id].label }));
 
 const cutModes: Array<{ id: Exclude<CutMode, "none">; label: string; help: string }> = [
   { id: "eraser", label: "Eraser brush", help: "Paint over any area to erase it. Change the brush size below, or press [ and ]." },
   { id: "restore", label: "Restore brush", help: "Paint over erased areas to bring them back. Change the brush size below, or press [ and ]." },
-  { id: "wand", label: "Magic eraser", help: "Click an area on the sticker to erase it and similar connected colours." },
   { id: "lasso-keep", label: "Lasso: keep", help: "Draw around the part you want to keep. Everything outside the line is removed." },
   { id: "lasso-erase", label: "Lasso: erase", help: "Draw around a part you want to remove. Everything inside the line is erased." },
 ];
@@ -343,7 +337,13 @@ export default function EditingStudio() {
   const [brushSize, setBrushSize] = useState(30);
   const [brushCursor, setBrushCursor] = useState<Point | null>(null);
   /** The mask being painted by the current brush stroke; a new object per segment triggers a redraw. */
-  const [liveMask, setLiveMask] = useState<{ canvas: HTMLCanvasElement } | null>(null);
+  // layerId is set when the stroke is on a photo layer instead of the main sticker.
+  const [liveMask, setLiveMask] = useState<{ canvas: HTMLCanvasElement; layerId: string | null } | null>(null);
+  // Which layer the Remove tab tools work on: a photo layer id, or null for the main sticker.
+  const [cutLayerId, setCutLayerId] = useState<string | null>(null);
+  // Layer the Style, Adjust and Effects tabs edit: an overlay id or the sticker.
+  const [layerTargetId, setLayerTargetId] = useState<string>(STICKER_LAYER_ID);
+  const [lastSelectionKey, setLastSelectionKey] = useState("");
   /** View only: which part of the scene is shown, how big and how turned. Never part of undo or export. */
   const [camera, setCamera] = useState<Camera>(DEFAULT_CAMERA);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
@@ -379,6 +379,14 @@ export default function EditingStudio() {
   const selectedText = selected?.kind === "text" ? selected : null;
   const selectedShape = selected?.kind === "shape" ? selected : null;
   const selectedPhoto = selected?.kind === "image" ? selected : null;
+  // The Style, Adjust and Effects tabs follow the selected layer; the selector can override it.
+  const targetSelectionKey = selectedId ?? (stickerSelected ? STICKER_LAYER_ID : "");
+  const [lastTargetKey, setLastTargetKey] = useState("");
+  if (targetSelectionKey !== lastTargetKey) {
+    setLastTargetKey(targetSelectionKey);
+    if (targetSelectionKey) setLayerTargetId(targetSelectionKey);
+  }
+  const targetOverlay = settings.overlays.find((overlay) => overlay.id === layerTargetId) ?? null;
   const currentMask = settings.maskId ? masks[settings.maskId] ?? null : null;
 
   // A generated sticker can be passed as ?src=/outputs/...; an upload replaces it.
@@ -395,7 +403,7 @@ export default function EditingStudio() {
   // The sticker after background removal. During a brush stroke the live mask is shown.
   const sticker = useMemo<StickerSource | null>(() => {
     if (!image) return null;
-    const mask = liveMask?.canvas ?? currentMask;
+    const mask = (liveMask && !liveMask.layerId ? liveMask.canvas : null) ?? currentMask;
     return {
       source: mask ? applyMask(image, mask) : image,
       width: image.naturalWidth,
@@ -428,18 +436,28 @@ export default function EditingStudio() {
   // Photo layers: their art (cut-out, size, border, adjustments) is rebuilt only when one
   // of those changes. Moving or rotating a photo reuses it.
   const imageLayers = settings.overlays.filter((overlay): overlay is ImageOverlay => overlay.kind === "image");
+  // Picking a photo (or the sticker) anywhere also makes it the Remove tab target.
+  // Clearing the selection (for example when a cut tool starts) keeps the target.
+  const selectionKey = selectedPhoto ? selectedPhoto.id : stickerSelected ? STICKER_LAYER_ID : "";
+  if (selectionKey !== lastSelectionKey) {
+    setLastSelectionKey(selectionKey);
+    if (selectionKey) setCutLayerId(selectionKey === STICKER_LAYER_ID ? null : selectionKey);
+  }
+  const cutPhoto = cutLayerId ? imageLayers.find((layer) => layer.id === cutLayerId) ?? null : null;
   const imageLayersKey = imageLayers
-    .map((layer) => `${layer.id}:${layer.assetId}:${layer.maskId}:${Math.round(layer.width)}x${Math.round(layer.height)}`)
+    .map((layer) => `${layer.id}:${layer.assetId}:${layer.maskId}:${JSON.stringify(layer.style ?? null)}:${Math.round(layer.width)}x${Math.round(layer.height)}`)
     .join("|");
+  // Only a photo-layer stroke changes photo art; main-sticker strokes keep this null and stable.
+  const livePhotoMask = liveMask?.layerId ? liveMask : null;
   const overlayArt = useMemo<OverlayArt>(
     () => {
       const map: OverlayArt = new Map();
       for (const layer of imageLayers) {
         const asset = assets[layer.assetId];
         if (!asset) continue;
-        const mask = layer.maskId ? masks[layer.maskId] : null;
+        const mask = livePhotoMask?.layerId === layer.id ? livePhotoMask.canvas : layer.maskId ? masks[layer.maskId] : null;
         const source = mask ? applyMask(asset.image, mask) : asset.image;
-        const built = prepareImageArt(source, layer.width, layer.height, settings);
+        const built = prepareImageArt(source, layer.width, layer.height, layerStyle(layer));
         if (built) map.set(layer.id, built);
       }
       return map;
@@ -450,6 +468,7 @@ export default function EditingStudio() {
       imageLayersKey,
       assets,
       masks,
+      livePhotoMask,
       settings.border,
       settings.borderSize,
       settings.borderColor,
@@ -480,6 +499,21 @@ export default function EditingStudio() {
       cancelled = true;
     };
   }, []);
+
+  // Load the chosen text font so the canvas can draw it, then redraw.
+  const selectedFont = selectedText?.font;
+  useEffect(() => {
+    if (!selectedFont || !("fonts" in document)) return;
+    let cancelled = false;
+    Promise.all([document.fonts.load(`500 48px ${selectedFont}`), document.fonts.load(`700 48px ${selectedFont}`)])
+      .catch(() => undefined)
+      .then(() => {
+        if (!cancelled) setFontsVersion((version) => version + 1);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedFont]);
 
   // Decode the current source. A new image starts with no cut-out and its natural size.
   useEffect(() => {
@@ -613,6 +647,27 @@ export default function EditingStudio() {
     },
     [update],
   );
+
+  const targetStyle: LayerStyle = targetOverlay
+    ? layerStyle(targetOverlay)
+    : {
+        brightness: settings.brightness,
+        contrast: settings.contrast,
+        saturation: settings.saturation,
+        effect: settings.effect,
+        border: settings.border,
+        borderSize: settings.borderSize,
+        borderColor: settings.borderColor,
+        shadow: settings.shadow,
+        shadowBlur: settings.shadowBlur,
+      };
+  const updateTargetStyle = (patch: Partial<LayerStyle>, field: string) => {
+    if (targetOverlay) {
+      updateOverlay(targetOverlay.id, { style: { ...layerStyle(targetOverlay), ...patch } }, `style-${targetOverlay.id}-${field}`);
+    } else {
+      update(patch, field);
+    }
+  };
 
   const removeOverlay = useCallback(
     (id: string) => {
@@ -842,6 +897,18 @@ export default function EditingStudio() {
         visible: true,
         locked: false,
         opacity: 1,
+        // Keep the look the photo had while photos used the sticker's settings.
+        style: {
+          brightness: settings.brightness,
+          contrast: settings.contrast,
+          saturation: settings.saturation,
+          effect: settings.effect,
+          border: settings.border,
+          borderSize: settings.borderSize,
+          borderColor: settings.borderColor,
+          shadow: settings.shadow,
+          shadowBlur: settings.shadowBlur,
+        },
       };
     });
     setAssets((current) => ({ ...current, ...newAssets }));
@@ -1399,6 +1466,18 @@ export default function EditingStudio() {
     }
   };
 
+  /** Scene point → photo-layer space: centred on the photo and un-rotated, still in scene units. */
+  const toPhotoLocal = (layer: ImageOverlay, point: Point): Point => rotateVector(point.x - layer.x, point.y - layer.y, -layer.rotation);
+  const photoLocalRect = (layer: ImageOverlay): Bounds => ({ x: -layer.width / 2, y: -layer.height / 2, width: layer.width, height: layer.height });
+  /** Scene point → pixel of a photo layer's original image. */
+  const toPhotoPixel = (layer: ImageOverlay, photoImage: HTMLImageElement, point: Point): Point => {
+    const local = toPhotoLocal(layer, point);
+    return {
+      x: ((local.x + layer.width / 2) * photoImage.naturalWidth) / layer.width,
+      y: ((local.y + layer.height / 2) * photoImage.naturalHeight) / layer.height,
+    };
+  };
+
   /** Scene point → pixel of the original image, taking move and stretch into account. */
   const toImagePixel = (point: Point): Point | null => {
     if (!image || !rect) return null;
@@ -1452,6 +1531,26 @@ export default function EditingStudio() {
     const point = toScenePoint(event.clientX, event.clientY);
     event.preventDefault();
 
+    if (cutMode !== "none" && cutPhoto) {
+      const photoImage = assets[cutPhoto.assetId]?.image;
+      if (!photoImage) return;
+      if (!cutPhoto.visible || cutPhoto.locked) {
+        showToast(cutPhoto.locked ? "Unlock this photo layer to cut it." : "Show this photo layer to cut it.");
+        return;
+      }
+      if (cutMode === "eraser" || cutMode === "restore") {
+        const local = toPhotoLocal(cutPhoto, point);
+        const mask = createWorkingMask(photoImage, cutPhoto.maskId ? masks[cutPhoto.maskId] ?? null : null);
+        paintMask(mask, photoImage, photoLocalRect(cutPhoto), local, local, brushSize, cutMode === "eraser" ? "erase" : "restore");
+        setLiveMask({ canvas: mask, layerId: cutPhoto.id });
+        beginInteraction({ mode: "brush", pointerId: event.pointerId, last: local, mask, layerId: cutPhoto.id }, event.currentTarget, event.pointerId);
+        return;
+      }
+      setLassoPoints([point]);
+      beginInteraction({ mode: "lasso", pointerId: event.pointerId, layerId: cutPhoto.id }, event.currentTarget, event.pointerId);
+      return;
+    }
+
     if (cutMode !== "none" && (!settings.stickerLayer.visible || settings.stickerLayer.locked)) {
       showToast(settings.stickerLayer.locked ? "Unlock the sticker layer to cut it." : "Show the sticker layer to cut it.");
       return;
@@ -1460,19 +1559,13 @@ export default function EditingStudio() {
     if (cutMode === "eraser" || cutMode === "restore") {
       const mask = createWorkingMask(image, currentMask);
       paintMask(mask, image, rect, point, point, brushSize, cutMode === "eraser" ? "erase" : "restore");
-      setLiveMask({ canvas: mask });
-      beginInteraction({ mode: "brush", pointerId: event.pointerId, last: point, mask }, event.currentTarget, event.pointerId);
-      return;
-    }
-    if (cutMode === "wand") {
-      const pixel = toImagePixel(point);
-      if (!pixel) return;
-      runCutout(() => eraseSimilarArea(image, currentMask, tolerance, pixel), "Click on the sticker itself to erase an area.");
+      setLiveMask({ canvas: mask, layerId: null });
+      beginInteraction({ mode: "brush", pointerId: event.pointerId, last: point, mask, layerId: null }, event.currentTarget, event.pointerId);
       return;
     }
     if (cutMode === "lasso-keep" || cutMode === "lasso-erase") {
       setLassoPoints([point]);
-      beginInteraction({ mode: "lasso", pointerId: event.pointerId }, event.currentTarget, event.pointerId);
+      beginInteraction({ mode: "lasso", pointerId: event.pointerId, layerId: null }, event.currentTarget, event.pointerId);
       return;
     }
 
@@ -1547,10 +1640,21 @@ export default function EditingStudio() {
     }
 
     if (interaction.mode === "brush") {
+      const mode = cutMode === "restore" ? "restore" : "erase";
+      if (interaction.layerId) {
+        const layer = imageLayers.find((item) => item.id === interaction.layerId);
+        const photoImage = layer ? assets[layer.assetId]?.image : undefined;
+        if (!layer || !photoImage) return;
+        const local = toPhotoLocal(layer, point);
+        paintMask(interaction.mask, photoImage, photoLocalRect(layer), interaction.last, local, brushSize, mode);
+        interaction.last = local;
+        setLiveMask({ canvas: interaction.mask, layerId: layer.id });
+        return;
+      }
       if (!image || !rect) return;
-      paintMask(interaction.mask, image, rect, interaction.last, point, brushSize, cutMode === "restore" ? "restore" : "erase");
+      paintMask(interaction.mask, image, rect, interaction.last, point, brushSize, mode);
       interaction.last = point;
-      setLiveMask({ canvas: interaction.mask });
+      setLiveMask({ canvas: interaction.mask, layerId: null });
       return;
     }
     if (interaction.mode === "lasso") {
@@ -1627,8 +1731,29 @@ export default function EditingStudio() {
 
     if (interaction.mode === "brush") {
       // The whole stroke becomes one undo step.
-      commitMask(interaction.mask);
+      if (interaction.layerId) commitPhotoMask(interaction.layerId, interaction.mask);
+      else commitMask(interaction.mask);
       setLiveMask(null);
+      return;
+    }
+    if (interaction.mode === "lasso" && interaction.layerId) {
+      const layer = imageLayers.find((item) => item.id === interaction.layerId);
+      const photoImage = layer ? assets[layer.assetId]?.image : undefined;
+      const scenePoints = lassoPoints;
+      setLassoPoints([]);
+      if (!layer || !photoImage) return;
+      const points = scenePoints.map((point) => toPhotoPixel(layer, photoImage, point));
+      if (points.length < 3) {
+        showToast("Draw a loop around the area, then let go.");
+        return;
+      }
+      const mode = cutMode === "lasso-keep" ? "keep" : "erase";
+      const photoMask = layer.maskId ? masks[layer.maskId] ?? null : null;
+      runCutout(
+        () => applyLasso(photoImage, photoMask, points, mode),
+        "Draw a bigger loop around the area.",
+        (mask) => commitPhotoMask(layer.id, mask),
+      );
       return;
     }
     if (interaction.mode === "lasso" && image) {
@@ -1718,6 +1843,19 @@ export default function EditingStudio() {
     stickerSelected && !selected && cutMode === "none" && settings.stickerLayer.visible && !settings.stickerLayer.locked,
   );
   const activeTool = tools.some((tool) => tool.id === tab) ? tab : null;
+  /** Shortcuts to this layer's own Adjust, Effects and Style controls. */
+  const lookLinks = (id: string, kind: "photo" | "text" | "shape") => (
+    <div className="ed-section">
+      <span className="ed-label">Look and finish</span>
+      <p className="ed-note">This {kind} has its own brightness, filter and shadow{kind === "photo" ? ", border" : ""}. Other layers are not changed.</p>
+      <div className="ed-segmented ed-align">
+        <button type="button" onClick={() => { setLayerTargetId(id); openTab("adjust"); }}>Adjust</button>
+        <button type="button" onClick={() => { setLayerTargetId(id); openTab("effects"); }}>Effects</button>
+        <button type="button" onClick={() => { setLayerTargetId(id); openTab("style"); }}>{kind === "photo" ? "Border & shadow" : "Shadow"}</button>
+      </div>
+    </div>
+  );
+
   const layerCount = (kind: Overlay["kind"]) => settings.overlays.filter((overlay) => overlay.kind === kind).length;
   const stretched = Boolean(settings.sticker && image && (settings.sticker.width !== image.naturalWidth || settings.sticker.height !== image.naturalHeight));
   const activeCutMode = cutModes.find((mode) => mode.id === cutMode);
@@ -2032,65 +2170,93 @@ export default function EditingStudio() {
               />
             )}
 
+            {(tab === "style" || tab === "adjust" || tab === "effects") && (
+              <div className="ed-section">
+                <label className="ed-sublabel" htmlFor={`ed-${tab}-target`}>Apply to layer</label>
+                <select
+                  id={`ed-${tab}-target`}
+                  className="ed-input"
+                  value={targetOverlay?.id ?? STICKER_LAYER_ID}
+                  onChange={(event) => {
+                    setLayerTargetId(event.target.value);
+                    selectLayer(event.target.value);
+                  }}
+                >
+                  <option value={STICKER_LAYER_ID}>Main sticker</option>
+                  {[...settings.overlays].reverse().map((overlay) => (
+                    <option key={overlay.id} value={overlay.id}>
+                      {overlay.kind === "image" ? "Photo" : overlay.kind === "text" ? "Text" : "Shape"}: {overlay.name}
+                    </option>
+                  ))}
+                </select>
+                <small className="ed-field-hint">Changes on this tab affect only this layer.</small>
+              </div>
+            )}
+
             {tab === "style" && (
               <>
-                <div className="ed-section">
-                  <div className="ed-row">
-                    <span className="ed-label">Sticker size</span>
-                    <span className="ed-dimensions">{rect ? `${rect.width} × ${rect.height}px` : "—"}</span>
+                {!targetOverlay && (
+                  <div className="ed-section">
+                    <div className="ed-row">
+                      <span className="ed-label">Sticker size</span>
+                      <span className="ed-dimensions">{rect ? `${rect.width} × ${rect.height}px` : "—"}</span>
+                    </div>
+                    <p className="ed-note">Click the sticker, then drag a corner to resize it or a side to stretch it. No key needs to be held.</p>
+                    <div className="ed-gap">
+                      <Toggle id="ed-keep-proportions" label="Keep proportions on corners" checked={keepProportions} onChange={setKeepProportions} />
+                    </div>
+                    <button
+                      type="button"
+                      className="text-link ed-reset"
+                      disabled={!settings.sticker}
+                      onClick={() => update({ sticker: null })}
+                    >
+                      {stretched ? "Reset size and position" : "Reset position"}
+                    </button>
                   </div>
-                  <p className="ed-note">Click the sticker, then drag a corner to resize it or a side to stretch it. No key needs to be held.</p>
-                  <div className="ed-gap">
-                    <Toggle id="ed-keep-proportions" label="Keep proportions on corners" checked={keepProportions} onChange={setKeepProportions} />
+                )}
+
+                {(!targetOverlay || targetOverlay.kind === "image") && (
+                  <div className="ed-section">
+                    <Toggle id="ed-border" label="Border" checked={targetStyle.border} onChange={(border) => updateTargetStyle({ border }, "border")} />
+                    <Slider
+                      id="ed-border-size"
+                      label="Border Size"
+                      value={targetStyle.borderSize}
+                      min={1}
+                      max={20}
+                      unit="px"
+                      disabled={!targetStyle.border}
+                      onChange={(borderSize) => updateTargetStyle({ borderSize }, "borderSize")}
+                    />
+                    <Swatches
+                      label="Border color"
+                      value={targetStyle.borderColor}
+                      options={borderSwatches}
+                      small
+                      disabled={!targetStyle.border}
+                      onChange={(borderColor) => updateTargetStyle({ borderColor }, "borderColor")}
+                    />
                   </div>
-                  <button
-                    type="button"
-                    className="text-link ed-reset"
-                    disabled={!settings.sticker}
-                    onClick={() => update({ sticker: null })}
-                  >
-                    {stretched ? "Reset size and position" : "Reset position"}
-                  </button>
-                </div>
+                )}
 
                 <div className="ed-section">
-                  <Toggle id="ed-border" label="Border" checked={settings.border} onChange={(border) => update({ border })} />
-                  <Slider
-                    id="ed-border-size"
-                    label="Border Size"
-                    value={settings.borderSize}
-                    min={1}
-                    max={20}
-                    unit="px"
-                    disabled={!settings.border}
-                    onChange={(borderSize) => update({ borderSize }, "borderSize")}
-                  />
-                  <Swatches
-                    label="Border color"
-                    value={settings.borderColor}
-                    options={borderSwatches}
-                    small
-                    disabled={!settings.border}
-                    onChange={(borderColor) => update({ borderColor })}
-                  />
-                </div>
-
-                <div className="ed-section">
-                  <Toggle id="ed-shadow" label="Shadow" checked={settings.shadow} onChange={(shadow) => update({ shadow })} />
+                  <Toggle id="ed-shadow" label="Shadow" checked={targetStyle.shadow} onChange={(shadow) => updateTargetStyle({ shadow }, "shadow")} />
                   <Slider
                     id="ed-shadow-blur"
                     label="Shadow Blur"
-                    value={settings.shadowBlur}
+                    value={targetStyle.shadowBlur}
                     min={1}
                     max={30}
                     unit="px"
-                    disabled={!settings.shadow}
-                    onChange={(shadowBlur) => update({ shadowBlur }, "shadowBlur")}
+                    disabled={!targetStyle.shadow}
+                    onChange={(shadowBlur) => updateTargetStyle({ shadowBlur }, "shadowBlur")}
                   />
                 </div>
 
                 <div className="ed-section">
                   <span className="ed-label">Background</span>
+                  <p className="ed-note">The background is behind every layer, so it is shared.</p>
                   <Swatches label="Background color" value={settings.background} options={backgroundSwatches} onChange={(background) => update({ background })} />
                 </div>
               </>
@@ -2098,16 +2264,16 @@ export default function EditingStudio() {
 
             {tab === "adjust" && (
               <div className="ed-section">
-                <Slider id="ed-brightness" label="Brightness" value={settings.brightness} min={50} max={150} unit="%" onChange={(brightness) => update({ brightness }, "brightness")} />
-                <Slider id="ed-contrast" label="Contrast" value={settings.contrast} min={50} max={150} unit="%" onChange={(contrast) => update({ contrast }, "contrast")} />
-                <Slider id="ed-saturation" label="Saturation" value={settings.saturation} min={0} max={200} unit="%" onChange={(saturation) => update({ saturation }, "saturation")} />
+                <Slider id="ed-brightness" label="Brightness" value={targetStyle.brightness} min={50} max={150} unit="%" onChange={(brightness) => updateTargetStyle({ brightness }, "brightness")} />
+                <Slider id="ed-contrast" label="Contrast" value={targetStyle.contrast} min={50} max={150} unit="%" onChange={(contrast) => updateTargetStyle({ contrast }, "contrast")} />
+                <Slider id="ed-saturation" label="Saturation" value={targetStyle.saturation} min={0} max={200} unit="%" onChange={(saturation) => updateTargetStyle({ saturation }, "saturation")} />
                 <button
                   type="button"
                   className="text-link ed-reset"
-                  disabled={settings.brightness === 100 && settings.contrast === 100 && settings.saturation === 100}
-                  onClick={() => update({ brightness: 100, contrast: 100, saturation: 100 })}
+                  disabled={targetStyle.brightness === 100 && targetStyle.contrast === 100 && targetStyle.saturation === 100 && targetStyle.effect === "none"}
+                  onClick={() => updateTargetStyle({ brightness: 100, contrast: 100, saturation: 100, effect: "none" }, "brightness")}
                 >
-                  Reset adjustments
+                  Reset look
                 </button>
               </div>
             )}
@@ -2121,12 +2287,15 @@ export default function EditingStudio() {
                       key={preset.id}
                       type="button"
                       role="radio"
-                      aria-checked={settings.effect === preset.id}
-                      className={`ed-effect${settings.effect === preset.id ? " selected" : ""}`}
-                      onClick={() => update({ effect: preset.id })}
+                      aria-checked={targetStyle.effect === preset.id}
+                      className={`ed-effect${targetStyle.effect === preset.id ? " selected" : ""}`}
+                      onClick={() => updateTargetStyle({ effect: preset.id }, "effect")}
                     >
                       <span className="ed-effect-thumb" style={{ filter: preset.filter || undefined }}>
-                        {source && image ? (
+                        {targetOverlay?.kind === "image" && assets[targetOverlay.assetId] ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={assets[targetOverlay.assetId].thumb} alt="" />
+                        ) : !targetOverlay && source && image ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={source.url} alt="" />
                         ) : (
@@ -2139,7 +2308,6 @@ export default function EditingStudio() {
                 </div>
               </div>
             )}
-
             {tab === "background" && (
               <div className="ed-section">
                 <span className="ed-label">Background color</span>
@@ -2158,11 +2326,30 @@ export default function EditingStudio() {
                   <p className="ed-note">
                     Finds the subject with AI and removes everything else. It runs in your browser, so the photo is not uploaded. The model is included with StickerLab, with no API key or third-party download.
                   </p>
+                  <label className="ed-sublabel ed-gap" htmlFor="ed-remove-target">Remove background from</label>
+                  <select
+                    id="ed-remove-target"
+                    className="ed-input"
+                    value={cutPhoto?.id ?? STICKER_LAYER_ID}
+                    disabled={working}
+                    onChange={(event) => {
+                      const id = event.target.value;
+                      setCutLayerId(id === STICKER_LAYER_ID ? null : id);
+                      selectLayer(id);
+                    }}
+                  >
+                    <option value={STICKER_LAYER_ID}>Main sticker</option>
+                    {settings.overlays
+                      .filter((overlay): overlay is ImageOverlay => overlay.kind === "image")
+                      .map((photo) => (
+                        <option key={photo.id} value={photo.id}>Photo: {photo.name}</option>
+                      ))}
+                  </select>
                   <button
                     type="button"
                     className="button button-primary ed-full"
-                    disabled={!image || working}
-                    onClick={() => void removeBackgroundWithAI()}
+                    disabled={(!image && !cutPhoto) || working}
+                    onClick={() => void removeBackgroundWithAI(cutPhoto ?? undefined)}
                   >
                     {working && aiProgress ? "Removing…" : "Remove background with AI"}
                   </button>
@@ -2182,8 +2369,8 @@ export default function EditingStudio() {
                   <button
                     type="button"
                     className="button button-secondary ed-full"
-                    disabled={!image || working}
-                    onClick={removeWholeBackground}
+                    disabled={(!image && !cutPhoto) || working}
+                    onClick={() => (cutPhoto ? removePhotoPlainBackground(cutPhoto) : removeWholeBackground())}
                   >
                     {working && !aiProgress ? "Working…" : "Remove plain background"}
                   </button>
@@ -2196,7 +2383,7 @@ export default function EditingStudio() {
                     unit=""
                     onChange={setTolerance}
                   />
-                  <small className="ed-field-hint">Higher removes more colours similar to the background. Also used by the magic eraser.</small>
+                  <small className="ed-field-hint">Higher removes more colours similar to the background.</small>
                   <button
                     type="button"
                     className="text-link ed-reset"
@@ -2227,7 +2414,7 @@ export default function EditingStudio() {
                       </button>
                     ))}
                   </div>
-                  <p className="ed-note">{activeCutMode ? activeCutMode.help : "Pick a tool, then click or draw on the sticker. Press Esc to stop."}</p>
+                  <p className="ed-note">{activeCutMode ? activeCutMode.help : `Pick a tool, then click or draw on ${cutPhoto ? "the photo" : "the sticker"}. Press Esc to stop.`}</p>
                   {(cutMode === "eraser" || cutMode === "restore") && (
                     <Slider
                       id="ed-brush-size"
@@ -2242,10 +2429,10 @@ export default function EditingStudio() {
                   <button
                     type="button"
                     className="text-link ed-reset"
-                    disabled={!settings.maskId}
-                    onClick={() => update({ maskId: null })}
+                    disabled={cutPhoto ? !cutPhoto.maskId : !settings.maskId}
+                    onClick={() => (cutPhoto ? updateOverlay(cutPhoto.id, { maskId: null }) : update({ maskId: null }))}
                   >
-                    Restore original background
+                    {cutPhoto ? "Restore the whole photo" : "Restore original background"}
                   </button>
                 </div>
               </>
@@ -2278,19 +2465,11 @@ export default function EditingStudio() {
                         onChange={(event) => updateOverlay(selectedText.id, { text: event.target.value }, `text-${selectedText.id}`)}
                       />
                       <small className="ed-field-hint">Press Enter for a new line.</small>
-                      <label className="ed-sublabel ed-gap" htmlFor="ed-text-font">Font</label>
+                      <span className="ed-sublabel ed-gap">Font</span>
                       <div className="ed-inline">
-                        <select
-                          id="ed-text-font"
-                          className="ed-input"
-                          value={selectedText.font}
-                          onChange={(event) => updateOverlay(selectedText.id, { font: event.target.value })}
-                        >
-                          {fontOptions.map((font) => (
-                            <option key={font.value} value={font.value}>{font.label}</option>
-                          ))}
-                        </select>
-                        <button
+                        <span id="ed-text-font" className="ed-input ed-font-current" style={{ fontFamily: selectedText.font }}>
+                          {fontOptions.find((font) => font.value === selectedText.font)?.label ?? "Custom"}
+                        </span>                        <button
                           type="button"
                           className={`ed-chip${selectedText.bold ? " on" : ""}`}
                           aria-pressed={selectedText.bold}
@@ -2300,7 +2479,22 @@ export default function EditingStudio() {
                           B
                         </button>
                       </div>
-                      <span className="ed-sublabel ed-gap">Alignment</span>
+                      <div className="ed-font-list" role="listbox" aria-labelledby="ed-text-font" tabIndex={0}>
+                        {fontOptions.map((font) => (
+                          <button
+                            key={font.value}
+                            type="button"
+                            role="option"
+                            aria-selected={selectedText.font === font.value}
+                            className={`ed-font-item${selectedText.font === font.value ? " on" : ""}`}
+                            style={{ fontFamily: font.value }}
+                            onClick={() => updateOverlay(selectedText.id, { font: font.value })}
+                          >
+                            {font.label}
+                          </button>
+                        ))}
+                      </div>
+
                       <div className="ed-segmented ed-align" role="radiogroup" aria-label="Text alignment">
                         {(["left", "center", "right"] as TextAlign[]).map((align) => (
                           <button
@@ -2338,6 +2532,7 @@ export default function EditingStudio() {
                     <div className="ed-section">
                       <span className="ed-label">Color</span>
                       <Swatches label="Text color" value={selectedText.color} options={paintSwatches} small onChange={(color) => updateOverlay(selectedText.id, { color })} />
+                      <ColorWheel label="Text color wheel" value={selectedText.color} onChange={(color) => updateOverlay(selectedText.id, { color })} />
                     </div>
 
                     <div className="ed-section">
@@ -2351,6 +2546,8 @@ export default function EditingStudio() {
                         onChange={(outlineColor) => updateOverlay(selectedText.id, { outlineColor })}
                       />
                     </div>
+
+                    {lookLinks(selectedText.id, "text")}
 
                     <div className="ed-section">
                       <button type="button" className="text-link ed-delete" onClick={() => removeOverlay(selectedText.id)}>
@@ -2456,6 +2653,8 @@ export default function EditingStudio() {
                       </div>
                     </div>
 
+                    {lookLinks(selectedPhoto.id, "photo")}
+
                     <div className="ed-section">
                       <span className="ed-label">Background</span>
                       <button
@@ -2490,7 +2689,7 @@ export default function EditingStudio() {
                       >
                         Restore the whole photo
                       </button>
-                      <small className="ed-field-hint">The eraser, lasso and magic eraser work on the main sticker.</small>
+                      <small className="ed-field-hint">To erase or lasso parts of this photo, open Remove; it works on this photo.</small>
                     </div>
 
                     <div className="ed-section">
@@ -2591,7 +2790,10 @@ export default function EditingStudio() {
                         </div>
                       </div>
                       <Swatches label="Shape color" value={selectedShape.color} options={paintSwatches} small onChange={(color) => updateOverlay(selectedShape.id, { color })} />
+                      <ColorWheel label="Shape color wheel" value={selectedShape.color} onChange={(color) => updateOverlay(selectedShape.id, { color })} />
                     </div>
+
+                    {lookLinks(selectedShape.id, "shape")}
 
                     <div className="ed-section">
                       <button type="button" className="text-link ed-delete" onClick={() => removeOverlay(selectedShape.id)}>

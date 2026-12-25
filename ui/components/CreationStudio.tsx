@@ -9,8 +9,16 @@ import { cacheBusted, responseError } from "@/lib/api";
 import type { JobState, JobStatus, ReferenceMode, StickerPlan } from "@/lib/sticker-types";
 
 type GenerationStep = "plan" | "generate" | "cut" | "done";
+type CreationMode = "pack" | "single";
 type GenerateResponse = { job_id: string; status: string; message: string };
 type RegenerateResponse = { success: boolean; number: number; image_url: string; message: string };
+
+const singleSuggestions = [
+  { label: "cute cat", prompt: "A cute cat with big sparkling eyes waving hello" },
+  { label: "gaming logo", prompt: "A cool gaming logo with neon purple lightning" },
+  { label: "kawaii ghost", prompt: "A kawaii ghost with tiny arms holding a heart" },
+  { label: "aesthetic flower", prompt: "An aesthetic flower with soft pastel colors and a dreamy style" },
+];
 
 const promptSuggestions = [
   { label: "cute cat", prompt: "A cute cat with big sparkling eyes, 16 different emotions" },
@@ -32,6 +40,8 @@ function statusLabel(state: JobState | undefined) {
 
 export default function CreationStudio() {
   const { showToast } = useToast();
+  const [mode, setMode] = useState<CreationMode>("pack");
+  const [jobMode, setJobMode] = useState<CreationMode>("pack");
   const [prompt, setPrompt] = useState("");
   const [referenceFile, setReferenceFile] = useState<File | null>(null);
   const [referenceUrl, setReferenceUrl] = useState<string | null>(null);
@@ -178,7 +188,7 @@ export default function CreationStudio() {
     const cleanPrompt = prompt.trim();
     setFormError("");
     if (cleanPrompt.length < 3) {
-      setFormError("Describe your sticker pack first, or choose one of the example prompts.");
+      setFormError(`Describe your sticker ${mode === "single" ? "idea" : "pack"} first, or choose one of the example prompts.`);
       inputRef.current?.focus();
       return;
     }
@@ -187,6 +197,7 @@ export default function CreationStudio() {
     try {
       const formData = new FormData();
       formData.append("prompt", cleanPrompt);
+      formData.append("mode", mode);
       formData.append("reference_mode", referenceFile ? referenceMode : "none");
       if (referenceFile) formData.append("reference_photo", referenceFile);
 
@@ -197,6 +208,7 @@ export default function CreationStudio() {
       const body = await response.json() as GenerateResponse;
       activeJobRef.current = body.job_id;
       setJobId(body.job_id);
+      setJobMode(mode);
       showWorkspace(cleanPrompt);
       startPolling(body.job_id);
     } catch (error) {
@@ -310,7 +322,8 @@ export default function CreationStudio() {
 
   const completed = Number(job?.completed || 0);
   const failed = Number(job?.failed || 0);
-  const total = Number(job?.total || 16);
+  const isSingle = jobMode === "single";
+  const total = Number(job?.total || (isSingle ? 1 : 16));
   const remaining = Math.max(0, total - completed - failed);
   const progress = Math.max(0, Math.min(100, Number(job?.progress || 0)));
   const state = job?.status;
@@ -320,13 +333,15 @@ export default function CreationStudio() {
     ? `drop-shadow(0 0 ${Math.max(1, outlineWidth / 2)}px ${outlineColor}) drop-shadow(0 0 ${outlineWidth / 2}px ${outlineColor})`
     : "none";
 
-  let workspaceTitle = "Your sticker pack is on its way.";
-  if (state === "completed") workspaceTitle = "Your sticker pack is ready.";
+  const noun = isSingle ? "sticker" : "sticker pack";
+  let workspaceTitle = `Your ${noun} is on its way.`;
+  if (state === "completed") workspaceTitle = `Your ${noun} is ready.`;
   if (state === "partially_completed") workspaceTitle = "Your collection is ready — with a few gaps.";
-  if (state === "failed") workspaceTitle = "This pack could not be completed.";
+  if (state === "failed") workspaceTitle = isSingle ? "This sticker could not be created." : "This pack could not be completed.";
   if (state === "clarification_required") workspaceTitle = "One detail needs your attention.";
 
-  const currentStepIndex = steps.findIndex((item) => item.id === step);
+  const visibleSteps = isSingle ? steps.filter((item) => item.id !== "cut") : steps;
+  const currentStepIndex = visibleSteps.findIndex((item) => item.id === step);
 
   return (
     <>
@@ -341,19 +356,30 @@ export default function CreationStudio() {
             <h1>Creation Studio</h1>
             <p>Turn your ideas into amazing stickers.</p>
           </div>
-          <span className="heading-badge">16 stickers · 1 pack</span>
+          <span className="heading-badge">{mode === "single" ? "1 sticker" : "16 stickers · 1 pack"}</span>
         </div>
 
-        <section className="creation-card" aria-label="Create a sticker pack" ref={creationCardRef}>
+        <section className="creation-card" aria-label={mode === "single" ? "Create a single sticker" : "Create a sticker pack"} ref={creationCardRef}>
           <div className="creation-tabs" role="tablist" aria-label="Sticker type">
             <button
-              className="creation-tab"
+              className={`creation-tab${mode === "single" ? " active" : ""}`}
               type="button"
-              data-soon="Single sticker generation is coming soon. Try a Sticker Pack for now."
+              role="tab"
+              aria-selected={mode === "single"}
+              disabled={isGenerating}
+              onClick={() => { setMode("single"); setFormError(""); }}
             >
-              Single Sticker <span className="soon-pill">Soon</span>
+              <Icon name="i-create" />
+              Single Sticker
             </button>
-            <button className="creation-tab active" type="button" role="tab" aria-selected="true">
+            <button
+              className={`creation-tab${mode === "pack" ? " active" : ""}`}
+              type="button"
+              role="tab"
+              aria-selected={mode === "pack"}
+              disabled={isGenerating}
+              onClick={() => { setMode("pack"); setFormError(""); }}
+            >
               <Icon name="i-gallery" />
               Sticker Pack
             </button>
@@ -439,14 +465,16 @@ export default function CreationStudio() {
                   ref={inputRef}
                   rows={5}
                   maxLength={3000}
-                  placeholder="A cute little monkey in a yellow hoodie. Add scenes or moods like: sleeping, angry, eating pizza..."
+                  placeholder={mode === "single"
+                    ? "A cute little monkey in a yellow hoodie, eating pizza and smiling..."
+                    : "A cute little monkey in a yellow hoodie. Add scenes or moods like: sleeping, angry, eating pizza..."}
                   value={prompt}
                   onChange={(event) => setPrompt(event.target.value)}
                   onKeyDown={handlePromptKeyDown}
                 />
                 <div className="prompt-suggestions">
                   <span>Try a prompt:</span>
-                  {promptSuggestions.map((suggestion) => (
+                  {(mode === "single" ? singleSuggestions : promptSuggestions).map((suggestion) => (
                     <button
                       type="button"
                       key={suggestion.label}
@@ -463,10 +491,10 @@ export default function CreationStudio() {
               </div>
             </div>
             <div className="generate-row">
-              <p><Icon name="i-create" />Your idea becomes one 4×4 sheet, then 16 separate stickers.</p>
+              <p><Icon name="i-create" />{mode === "single" ? "Your idea becomes one standalone sticker." : "Your idea becomes one 4×4 sheet, then 16 separate stickers."}</p>
               <button className="button button-primary generate-button" id="ideaBtn" type="submit" disabled={isGenerating}>
                 <Icon name="i-create" />
-                <span>{isGenerating ? "Creating your pack…" : "Generate Stickers"}</span>
+                <span>{isGenerating ? (mode === "single" ? "Creating your sticker…" : "Creating your pack…") : (mode === "single" ? "Generate Sticker" : "Generate Stickers")}</span>
                 <Icon name="i-arrow" />
               </button>
             </div>
@@ -477,13 +505,13 @@ export default function CreationStudio() {
         <section className="workspace" id="workspace" aria-labelledby="workspaceTitle" ref={workspaceRef} hidden={!workspaceVisible}>
           <div className="workspace-card">
             <div className="workspace-topline">
-              <span className="eyebrow purple">YOUR STICKER PACK</span>
+              <span className="eyebrow purple">{isSingle ? "YOUR STICKER" : "YOUR STICKER PACK"}</span>
               <span className="job-badge" id="jobStateBadge">{statusLabel(state)}</span>
             </div>
             <h2 id="workspaceTitle">{workspaceTitle}</h2>
             <p className="workspace-prompt" id="workspacePrompt">“{submittedPrompt}”</p>
             <ol className="job-steps" aria-label="Generation progress">
-              {steps.map((item, index) => (
+              {visibleSteps.map((item, index) => (
                 <li
                   data-step={item.id}
                   className={step === "done" || index < currentStepIndex ? "is-done" : index === currentStepIndex ? "is-active" : ""}
@@ -514,7 +542,7 @@ export default function CreationStudio() {
               {connectionError || [job?.message || job?.current_step || "Preparing your generation job…", job?.provider_notice || ""].filter(Boolean).join(" ")}
             </p>
             <details className="plan-panel" id="planPanel" hidden={!plan || plan.clarification_required}>
-              <summary>View the 16-scene plan</summary>
+              <summary>{isSingle ? "View the sticker plan" : "View the 16-scene plan"}</summary>
               {plan && (
                 <>
                   <div className="plan-summary" id="planSummary">
@@ -541,7 +569,7 @@ export default function CreationStudio() {
             <div className="results-toolbar">
               <div><p className="eyebrow purple">YOUR COLLECTION</p><h2>Sticker gallery</h2></div>
               <div className="download-actions">
-                <a className="button button-secondary small-button-text" id="downloadZip" href={jobId ? `/api/download-zip/${encodeURIComponent(jobId)}` : "#"} hidden={completed === 0}>
+                <a className="button button-secondary small-button-text" id="downloadZip" href={jobId ? `/api/download-zip/${encodeURIComponent(jobId)}` : "#"} hidden={completed === 0 || isSingle}>
                   <Icon name="i-download" />ZIP
                 </a>
                 <a className="button button-whatsapp small-button-text" id="downloadWa" href={jobId ? `/api/download-wastickers/${encodeURIComponent(jobId)}` : "#"} hidden={completed < 3}>
@@ -565,8 +593,8 @@ export default function CreationStudio() {
                 <b id="outlineValue">{outlineWidth} px</b>
               </label>
             </div>
-            <div className="sticker-grid" id="resultsGrid">
-              {Array.from({ length: 16 }, (_, index) => {
+            <div className={`sticker-grid${isSingle ? " single" : ""}`} id="resultsGrid">
+              {Array.from({ length: isSingle ? 1 : 16 }, (_, index) => {
                 const number = index + 1;
                 const padded = String(number).padStart(2, "0");
                 const preview = previewByNumber.get(number);
@@ -642,6 +670,15 @@ export default function CreationStudio() {
               </div>
             ) : <div className="failed-list" id="failedList" />}
             <div className="workspace-actions">
+              {isSingle && previewByNumber.get(1) && (
+                <Link
+                  className="button button-primary"
+                  id="editStickerButton"
+                  href={`/editing?src=${encodeURIComponent(previewByNumber.get(1)!.image_url)}`}
+                >
+                  <Icon name="i-sparkle" />Edit this sticker
+                </Link>
+              )}
               <button
                 className="button button-secondary"
                 id="retryFailedButton"
@@ -653,7 +690,7 @@ export default function CreationStudio() {
                 <Icon name="i-refresh" />Retry failed
               </button>
               <button className="button button-secondary" id="newPackButton" type="button" onClick={startNewPack}>
-                Create another pack
+                {isSingle ? "Create another sticker" : "Create another pack"}
               </button>
             </div>
           </div>

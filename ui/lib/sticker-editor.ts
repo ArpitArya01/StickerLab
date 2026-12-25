@@ -6,7 +6,19 @@
  * rectangle is stored separately from the image's natural size.
  */
 
-export type EffectPreset = "none" | "grayscale" | "sepia" | "vintage" | "vivid" | "cool";
+export type EffectPreset =
+  | "none"
+  | "vivid"
+  | "cool"
+  | "vintage"
+  | "sepia"
+  | "grayscale"
+  | "warm"
+  | "fade"
+  | "noir"
+  | "dramatic"
+  | "sunset"
+  | "cyber";
 export type TextAlign = "left" | "center" | "right";
 
 export type Bounds = { x: number; y: number; width: number; height: number };
@@ -18,6 +30,31 @@ export type LayerMeta = {
   visible: boolean;
   locked: boolean;
   opacity: number;
+};
+
+/** Colour and finish for one layer. New layers inherit the sticker's look when added. */
+export type LayerStyle = {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  effect: EffectPreset;
+  border: boolean;
+  borderSize: number;
+  borderColor: string;
+  shadow: boolean;
+  shadowBlur: number;
+};
+
+export const DEFAULT_LAYER_STYLE: LayerStyle = {
+  brightness: 100,
+  contrast: 100,
+  saturation: 100,
+  effect: "none",
+  border: false,
+  borderSize: 4,
+  borderColor: "#ffffff",
+  shadow: false,
+  shadowBlur: 8,
 };
 
 /** Overlay positions are the element's centre in scene pixels. Rotation is in degrees. */
@@ -35,6 +72,8 @@ export type TextOverlay = LayerMeta & {
   align: TextAlign;
   outline: boolean;
   outlineColor: string;
+  /** Per-layer colour and finish. */
+  style?: LayerStyle;
 };
 
 export type ShapeOverlay = LayerMeta & {
@@ -47,6 +86,8 @@ export type ShapeOverlay = LayerMeta & {
   size: number;
   color: string;
   filled: boolean;
+  /** Per-layer colour and finish. Optional so older overlays keep the defaults. */
+  style?: LayerStyle;
 };
 
 /**
@@ -63,6 +104,8 @@ export type ImageOverlay = LayerMeta & {
   height: number;
   assetId: string;
   maskId: string | null;
+  /** Per-layer colour and finish. */
+  style?: LayerStyle;
 };
 
 export type Overlay = TextOverlay | ShapeOverlay | ImageOverlay;
@@ -117,6 +160,12 @@ export const effectPresets: Array<{ id: EffectPreset; label: string; filter: str
   { id: "vintage", label: "Vintage", filter: "sepia(.35) contrast(1.1) saturate(.8)" },
   { id: "sepia", label: "Sepia", filter: "sepia(.85)" },
   { id: "grayscale", label: "Mono", filter: "grayscale(1)" },
+  { id: "warm", label: "Warm", filter: "sepia(.25) saturate(1.35) hue-rotate(-12deg)" },
+  { id: "fade", label: "Fade", filter: "contrast(.85) brightness(1.08) saturate(.75)" },
+  { id: "noir", label: "Noir", filter: "grayscale(1) contrast(1.35) brightness(.95)" },
+  { id: "dramatic", label: "Dramatic", filter: "contrast(1.3) saturate(1.25)" },
+  { id: "sunset", label: "Sunset", filter: "sepia(.2) saturate(1.5) hue-rotate(-20deg)" },
+  { id: "cyber", label: "Cyber", filter: "hue-rotate(40deg) saturate(1.5) contrast(1.1)" },
 ];
 
 const LINE_HEIGHT = 1.2;
@@ -139,12 +188,16 @@ export function stickerRect(source: { width: number; height: number }, settings:
   return settings.sticker ?? { x: 0, y: 0, width: source.width, height: source.height };
 }
 
-function filterString(settings: EditSettings) {
+export function layerStyle(overlay: Overlay): LayerStyle {
+  return overlay.style ?? DEFAULT_LAYER_STYLE;
+}
+
+function filterString(look: Pick<LayerStyle, "brightness" | "contrast" | "saturation" | "effect">) {
   const parts: string[] = [];
-  if (settings.brightness !== 100) parts.push(`brightness(${settings.brightness / 100})`);
-  if (settings.contrast !== 100) parts.push(`contrast(${settings.contrast / 100})`);
-  if (settings.saturation !== 100) parts.push(`saturate(${settings.saturation / 100})`);
-  const preset = effectPresets.find((item) => item.id === settings.effect);
+  if (look.brightness !== 100) parts.push(`brightness(${look.brightness / 100})`);
+  if (look.contrast !== 100) parts.push(`contrast(${look.contrast / 100})`);
+  if (look.saturation !== 100) parts.push(`saturate(${look.saturation / 100})`);
+  const preset = effectPresets.find((item) => item.id === look.effect);
   if (preset?.filter) parts.push(preset.filter);
   return parts.length ? parts.join(" ") : "none";
 }
@@ -152,6 +205,13 @@ function filterString(settings: EditSettings) {
 export function canvasPadding(settings: EditSettings) {
   const border = settings.border ? settings.borderSize : 0;
   const shadow = settings.shadow ? settings.shadowBlur * 2.5 : 0;
+  return Math.ceil(border + shadow + 12);
+}
+
+/** Room for a photo layer's own border and shadow. */
+export function layerPadding(style: LayerStyle) {
+  const border = style.border ? style.borderSize : 0;
+  const shadow = style.shadow ? style.shadowBlur * 2.5 : 0;
   return Math.ceil(border + shadow + 12);
 }
 
@@ -232,8 +292,9 @@ export function exportBounds(source: StickerSource, settings: EditSettings): Bou
     { x: rect.x - pad, y: rect.y - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 },
     ...settings.overlays.filter((overlay) => overlay.visible).map((overlay) => {
       const box = overlayAabb(overlay);
-      // Photos get the same border and shadow as the sticker, so they need its padding.
-      const margin = overlay.kind === "image" ? pad : 4;
+      // Each layer may have its own border and shadow, so leave room for its own padding.
+      const own = layerPadding(layerStyle(overlay));
+      const margin = overlay.kind === "image" ? Math.max(pad, own) : Math.max(4, own);
       return { x: box.x - margin, y: box.y - margin, width: box.width + margin * 2, height: box.height + margin * 2 };
     }),
   ];
@@ -326,9 +387,14 @@ export type OverlayArt = Map<string, StickerArt>;
 
 function applyShadow(ctx: CanvasRenderingContext2D, settings: EditSettings, pixelScale: number) {
   if (!settings.shadow || settings.shadowBlur <= 0) return;
+  applyLayerShadow(ctx, settings.shadow, settings.shadowBlur, pixelScale);
+}
+
+function applyLayerShadow(ctx: CanvasRenderingContext2D, on: boolean, blur: number, pixelScale: number) {
+  if (!on || blur <= 0) return;
   ctx.shadowColor = "rgba(36, 24, 64, 0.35)";
-  ctx.shadowBlur = settings.shadowBlur * pixelScale;
-  ctx.shadowOffsetY = Math.round(settings.shadowBlur / 2) * pixelScale;
+  ctx.shadowBlur = blur * pixelScale;
+  ctx.shadowOffsetY = Math.round(blur / 2) * pixelScale;
 }
 
 function drawOverlay(
@@ -343,14 +409,17 @@ function drawOverlay(
   ctx.globalAlpha = Math.min(1, Math.max(0, overlay.opacity));
   ctx.translate(overlay.x, overlay.y);
   if (overlay.rotation) ctx.rotate((overlay.rotation * Math.PI) / 180);
+  const style = layerStyle(overlay);
   if (overlay.kind === "image") {
     const art = overlayArt?.get(overlay.id);
     if (art) {
       // The shadow direction stays "down" on screen even when the photo is rotated.
-      applyShadow(ctx, settings, pixelScale);
+      applyLayerShadow(ctx, style.shadow, style.shadowBlur, pixelScale);
       ctx.drawImage(art.canvas, -overlay.width / 2 - art.pad, -overlay.height / 2 - art.pad);
     }
   } else if (overlay.kind === "text") {
+    ctx.filter = filterString(style);
+    applyLayerShadow(ctx, style.shadow, style.shadowBlur, pixelScale);
     const lines = textLines(overlay);
     const widths = textLineWidths(overlay);
     const blockWidth = Math.max(...widths);
@@ -368,6 +437,8 @@ function drawOverlay(
     if (overlay.outline) lines.forEach((line, index) => ctx.strokeText(line, x, startY + index * lineHeight));
     lines.forEach((line, index) => ctx.fillText(line, x, startY + index * lineHeight));
   } else {
+    ctx.filter = filterString(style);
+    applyLayerShadow(ctx, style.shadow, style.shadowBlur, pixelScale);
     drawShape(ctx, overlay);
   }
   ctx.restore();
@@ -376,22 +447,36 @@ function drawOverlay(
 /** Sticker art (adjustments, stretch, border) on a canvas padded by `pad` on each side. */
 function buildStickerArt(source: StickerSource, settings: EditSettings, pad: number) {
   const rect = stickerRect(source, settings);
-  return buildArt(source.source, rect.width, rect.height, settings, pad);
+  return buildArt(
+    source.source,
+    rect.width,
+    rect.height,
+    settings,
+    { on: settings.border, size: settings.borderSize, color: settings.borderColor },
+    pad,
+  );
 }
 
-/** Any picture drawn at width×height with the editor's adjustments and border. */
-function buildArt(source: CanvasImageSource, artWidth: number, artHeight: number, settings: EditSettings, pad: number) {
+/** Any picture drawn at width×height with one layer's adjustments and border. */
+function buildArt(
+  source: CanvasImageSource,
+  artWidth: number,
+  artHeight: number,
+  look: Pick<LayerStyle, "brightness" | "contrast" | "saturation" | "effect">,
+  border: { on: boolean; size: number; color: string },
+  pad: number,
+) {
   const width = artWidth + pad * 2;
   const height = artHeight + pad * 2;
 
   const base = makeCanvas(width, height);
   const baseCtx = base.getContext("2d");
   if (!baseCtx) return null;
-  baseCtx.filter = filterString(settings);
+  baseCtx.filter = filterString(look);
   baseCtx.drawImage(source, pad, pad, artWidth, artHeight);
   baseCtx.filter = "none";
 
-  if (!settings.border || settings.borderSize <= 0) return base;
+  if (!border.on || border.size <= 0) return base;
 
   // Solid silhouette of the sticker in the border colour.
   const tint = makeCanvas(width, height);
@@ -401,11 +486,11 @@ function buildArt(source: CanvasImageSource, artWidth: number, artHeight: number
   if (!tintCtx || !outlinedCtx) return base;
   tintCtx.drawImage(source, pad, pad, artWidth, artHeight);
   tintCtx.globalCompositeOperation = "source-in";
-  tintCtx.fillStyle = settings.borderColor;
+  tintCtx.fillStyle = border.color;
   tintCtx.fillRect(0, 0, width, height);
 
   // Stamp the silhouette around concentric rings to dilate it by borderSize.
-  for (let radius = settings.borderSize; radius > 0; radius -= 2) {
+  for (let radius = border.size; radius > 0; radius -= 2) {
     const steps = Math.min(72, Math.max(16, Math.ceil(radius * 6)));
     for (let step = 0; step < steps; step += 1) {
       const angle = (step / steps) * Math.PI * 2;
@@ -426,10 +511,17 @@ export function prepareStickerArt(source: StickerSource, settings: EditSettings)
   return canvas ? { canvas, pad } : null;
 }
 
-/** Builds a photo layer's art at its current size, with the same border as the sticker. */
-export function prepareImageArt(source: CanvasImageSource, width: number, height: number, settings: EditSettings): StickerArt | null {
-  const pad = canvasPadding(settings);
-  const canvas = buildArt(source, Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), settings, pad);
+/** Builds a photo layer's art at its current size with that layer's own look and border. */
+export function prepareImageArt(source: CanvasImageSource, width: number, height: number, style: LayerStyle): StickerArt | null {
+  const pad = layerPadding(style);
+  const canvas = buildArt(
+    source,
+    Math.max(1, Math.round(width)),
+    Math.max(1, Math.round(height)),
+    style,
+    { on: style.border, size: style.borderSize, color: style.borderColor },
+    pad,
+  );
   return canvas ? { canvas, pad } : null;
 }
 
@@ -902,33 +994,6 @@ export function autoRemoveBackground(image: HTMLImageElement, mask: HTMLCanvasEl
   const { width, height, pixels, alpha } = readAlpha(image, mask);
   const colours = backgroundColours(pixels, alpha, width, height);
   const result = computeCutout(pixels, alpha, width, height, tolerance, edgeIndices(width, height), colours);
-  return result ? maskFromKeep(result, mask, width, height) : null;
-}
-
-/** Magic eraser: removes the connected area of similar colour around one pixel. */
-export function eraseSimilarArea(image: HTMLImageElement, mask: HTMLCanvasElement | null, tolerance: number, point: Point) {
-  const x = Math.floor(point.x);
-  const y = Math.floor(point.y);
-  if (x < 0 || y < 0 || x >= image.naturalWidth || y >= image.naturalHeight) return null;
-  const { width, height, pixels, alpha } = readAlpha(image, mask);
-  // The clicked colour, averaged over a 3×3 patch so one noisy pixel doesn't decide it.
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  let count = 0;
-  for (let dy = -1; dy <= 1; dy += 1) {
-    for (let dx = -1; dx <= 1; dx += 1) {
-      const px = x + dx;
-      const py = y + dy;
-      if (px < 0 || py < 0 || px >= width || py >= height) continue;
-      const index = py * width + px;
-      r += pixels[index * 4];
-      g += pixels[index * 4 + 1];
-      b += pixels[index * 4 + 2];
-      count += 1;
-    }
-  }
-  const result = computeCutout(pixels, alpha, width, height, tolerance, [y * width + x], [[r / count, g / count, b / count]]);
   return result ? maskFromKeep(result, mask, width, height) : null;
 }
 

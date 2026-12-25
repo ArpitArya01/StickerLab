@@ -14,7 +14,7 @@ from services.wastickers_service import create_wastickers_pack, PACK_FILENAME
 from services.reference_service import normalize_reference_photo
 from services.image_provider import generate_image_bytes, generate_pack_image, missing_provider_settings, cloudflare_is_configured
 from services.image_service import save_sticker_png
-from services.prompt_builder import build_generation_prompt
+from services.prompt_builder import build_generation_prompt, build_single_sticker_prompt
 from utils.error_handler import IntegrationError
 from utils.file_utils import ensure_job_dir, sticker_filename
 
@@ -94,11 +94,12 @@ async def health():
 async def generate(request: Request, background_tasks: BackgroundTasks):
     """Accept JSON or multipart form data with an optional reference photo and user API key."""
     settings = get_settings()
-    reference_upload, reference_mode = None, "none"
+    reference_upload, reference_mode, mode = None, "none", "pack"
     if "multipart/form-data" in request.headers.get("content-type", ""):
         form = await request.form()
         prompt = str(form.get("prompt", "")).strip()
         reference_mode = str(form.get("reference_mode", "none"))
+        mode = str(form.get("mode", "pack"))
         candidate = form.get("reference_photo")
         if candidate is not None and hasattr(candidate, "read"):
             reference_upload = candidate
@@ -106,6 +107,8 @@ async def generate(request: Request, background_tasks: BackgroundTasks):
         try: payload = await request.json()
         except Exception: payload = {}
         prompt = str(payload.get("prompt", "")).strip()
+        mode = str(payload.get("mode", "pack"))
+    if mode not in {"pack", "single"}: raise HTTPException(status_code=422, detail="Mode must be pack or single.")
     if len(prompt) < 3: raise HTTPException(status_code=422, detail="Please enter a sticker idea at least 3 characters long.")
     if len(prompt) > settings.max_prompt_length: raise HTTPException(status_code=422, detail=f"Prompt must be {settings.max_prompt_length} characters or fewer.")
     missing = missing_provider_settings(settings)
@@ -125,10 +128,11 @@ async def generate(request: Request, background_tasks: BackgroundTasks):
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         finally:
             await reference_upload.close()
-    job = StickerJob(job_id=job_id, prompt=prompt, status="queued", reference_mode=reference_mode, reference_path=reference_path)
+    single = mode == "single"
+    job = StickerJob(job_id=job_id, prompt=prompt, status="queued", mode=mode, total=1 if single else 16, reference_mode=reference_mode, reference_path=reference_path)
     JOBS[job_id] = job
     background_tasks.add_task(run_generation_job, job_id, settings)
-    return GenerateResponse(job_id=job_id, status="queued", message="Your sticker pack is being prepared.")
+    return GenerateResponse(job_id=job_id, status="queued", message="Your sticker is being prepared." if single else "Your sticker pack is being prepared.")
 
 
 @app.post("/api/retry/{job_id}", response_model=GenerateResponse, status_code=202)
@@ -205,16 +209,18 @@ async def regenerate_one_sticker(job_id: str, sticker_number: int):
     """Regenerate one selected sticker using text-only FLUX.1 Schnell."""
     if sticker_number < 1 or sticker_number > 16: raise HTTPException(status_code=404, detail="Sticker number must be from 1 to 16.")
     job = _get_job_or_404(job_id)
+    if job.mode == "single" and sticker_number != 1: raise HTTPException(status_code=404, detail="A single sticker only has sticker 1.")
     if not job.plan or sticker_number not in job.image_paths: raise HTTPException(status_code=409, detail="This sticker is not ready to regenerate.")
     item = next((entry for entry in job.plan.stickers if entry.number == sticker_number), None)
     if item is None: raise HTTPException(status_code=404, detail="Sticker plan entry was not found.")
     settings = get_settings()
     try:
-        prompt = build_generation_prompt(job.plan, item)
+        single = job.mode == "single"
+        prompt = build_single_sticker_prompt(job.plan, "none", job.prompt) if single else build_generation_prompt(job.plan, item)
         if job.reference_mode in {"same_character", "style_reference"}:
             # The original upload is deleted after the pack is generated. Reuse another
             # generated sticker as the temporary reference so the regenerated tile stays coherent.
-            reference_number = 2 if sticker_number == 1 else 1
+            reference_number = 1 if single else (2 if sticker_number == 1 else 1)
             reference_path = job.image_paths.get(reference_number)
             reference_bytes = Path(reference_path).read_bytes() if reference_path and Path(reference_path).is_file() else None
             if reference_bytes:
