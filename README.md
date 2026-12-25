@@ -1,10 +1,10 @@
-# StickerLab â€” Smart 16-Sticker Studio
+# StickerLab — Smart 16-Sticker Studio
 
-StickerLab turns one prompt into a 4Ã—4 sheet containing 16 planned sticker designs, then uses Python/Pillow to split that single generated image into 16 individual PNG files.
+StickerLab turns one prompt into a 4×4 sheet containing 16 planned sticker designs, then uses Python/Pillow to split that single generated image into 16 individual PNG files.
 
 ## What's included in this build
 
-### Level 1 â€” generation foundation
+### Level 1 — generation foundation
 - Local Python prompt planner; no AI agent or separate prompt-planning API is required.
 - Supports mixed counted groups such as `5 happy owls, 5 angry monkeys and 6 dancing pandas`.
 - If explicit group quantities do not total 16, the planner asks the user to correct the quantities instead of silently changing them.
@@ -13,11 +13,11 @@ StickerLab turns one prompt into a 4Ã—4 sheet containing 16 planned sticker d
 - FLUX.1 Schnell is the automatic text-only fallback for technical/model failures.
 - Optional reference-photo upload with **Same Character** and **Style Reference** modes.
 - JPG, PNG and WEBP uploads; 8 MB default limit; photos are normalized to a maximum side of 511 px for the Klein reference-image input and removed from disk after the generation attempt.
-- One successful contact-sheet request per pack, followed by local 4Ã—4 splitting.
+- One successful contact-sheet request per pack, followed by local 4×4 splitting.
 - Individual PNG and ZIP downloads.
-- **Single Sticker** tab: one prompt produces one standalone sticker (one provider request, no 4x4 sheet). The API accepts mode=single on POST /api/generate; Redo regenerates it from the existing image.
+- **Single Sticker** tab: one prompt produces one standalone sticker (one provider request, no 4×4 sheet). The API accepts `mode=single` on `POST /api/generate`; Redo regenerates it from the existing image.
 
-### Level 2 â€” first editing tools
+### Level 2 — first editing tools
 - Regenerate one selected sticker with a separate FLUX.1 Schnell request.
 - Preview adjustable outline color and thickness in the results gallery.
 
@@ -26,7 +26,7 @@ The outline controls currently affect the on-screen preview only; they do not re
 ### Editing Studio (`/editing`)
 - Open it from the sidebar (**Edit**) or the **Edit** button on any generated sticker.
 - Move, stretch and resize the sticker; add text and shapes; border, shadow, background colour, adjustments and filters; undo/redo; PNG export.
-- **Remove â†’ Remove background with AI** uses `@imgly/background-removal` (the same browser-based remover as Stickerer). It runs in the user's browser and the photo is not uploaded. The model and ONNX Runtime are served from `ui/public/models/imgly`, so no API key or third-party CDN is used at runtime.
+- **Remove → Remove background with AI** uses `@imgly/background-removal` (the same browser-based remover as Stickerer). It runs in the user's browser and the photo is not uploaded. The model and ONNX Runtime are served from `ui/public/models/imgly`, so no API key or third-party CDN is used at runtime.
   - Model files are downloaded by `npm run models:download` in `ui/` (about 54 MB, one time). `setup_windows.bat` runs it, and `npm run build` runs it automatically as a `prebuild` step, so Vercel deployments include the model. Each file is checked against its SHA-256 hash.
   - If the download fails during a build, the build still succeeds and only the AI button is unavailable.
   - Only the small quantised model `isnet_quint8` (42 MB) and the ONNX Runtime CPU build (11 MB) are used. A cleanup step removes the small specks the quantised model leaves in the background.
@@ -40,14 +40,14 @@ The outline controls currently affect the on-screen preview only; they do not re
 - Primary: fal.ai ByteDance Seedream 4.5 (`fal-ai/bytedance/seedream/v4.5/text-to-image`; `.../v4.5/edit` when a reference photo is uploaded). Needs `FAL_KEY`.
 - Backup (optional, used only if `FAL_KEY` is missing or fal.ai fails): Cloudflare FLUX, described below.
 
-Each pack is one 2048Ã—2048 image that StickerLab splits into 16 stickers. Safety/moderation rejections are never routed around through the backup.
+Each pack is one 2048×2048 image that StickerLab splits into 16 stickers. Safety/moderation rejections are never routed around through the backup.
 
 ### Cloudflare backup
 
 - Primary: `@cf/black-forest-labs/flux-2-klein-9b`
 - Fallback: `@cf/black-forest-labs/flux-1-schnell`
 
-FLUX.2 Klein uses Cloudflare's multipart REST interface. Reference images are sent as `input_image_0`; Cloudflare documents that input reference images must be smaller than 512Ã—512 pixels. FLUX.2 Klein supports up to four reference images; this version uses one optional reference image.
+FLUX.2 Klein uses Cloudflare's multipart REST interface. Reference images are sent as `input_image_0`; Cloudflare documents that input reference images must be smaller than 512×512 pixels. FLUX.2 Klein supports up to four reference images; this version uses one optional reference image.
 
 FLUX.1 Schnell is text-only. If Klein fails during a photo-based job and the failure is not a safety/moderation rejection, StickerLab tries Schnell using the text prompt. The photo is not sent to Schnell, so the fallback cannot guarantee preservation of the uploaded person's or pet's exact appearance. Safety/moderation rejections are not routed around through fallback.
 
@@ -142,13 +142,14 @@ npm start
 
 ## API overview
 
-- `POST /api/generate` â€” accepts JSON `{ "prompt": "..." }` or multipart form fields `prompt`, optional `reference_mode`, and optional `reference_photo`.
-- `GET /api/status/{job_id}` â€” job status and sticker previews.
-- `GET /api/plan/{job_id}` â€” 16-scene plan.
-- `POST /api/regenerate/{job_id}/{sticker_number}` â€” regenerate one sticker using FLUX.1 Schnell.
-- `GET /api/download/{job_id}/{sticker_number}` â€” individual PNG.
-- `GET /api/download-zip/{job_id}` â€” complete sticker package.
-- `GET /api/health` â€” model/configuration health information.
+- `POST /api/generate` — accepts JSON `{ "prompt": "..." }` or multipart form fields `prompt`, optional `reference_mode`, and optional `reference_photo`.
+- `GET /api/status/{job_id}` — job status and sticker previews.
+- `GET /api/events/{job_id}` — live job status as Server-Sent Events (`event: status`, same JSON as `/api/status`). The UI uses it first and falls back to polling `/api/status` every 2 seconds.
+- `GET /api/plan/{job_id}` — 16-scene plan.
+- `POST /api/regenerate/{job_id}/{sticker_number}` — regenerate one sticker using FLUX.1 Schnell.
+- `GET /api/download/{job_id}/{sticker_number}` — individual PNG.
+- `GET /api/download-zip/{job_id}` — complete sticker package.
+- `GET /api/health` — model/configuration health information.
 
 Jobs are stored in memory, so restarting Uvicorn clears job history. Generated sticker files remain under `outputs/` until manually removed.
 
@@ -160,7 +161,7 @@ Run backend tests from the `StickerLab\api` folder:
 .\venv\Scripts\python.exe -m pytest -q
 ```
 
-Backend tests use mocks and local sample images. They do not make live image-provider requests. A passing suite verifies application logic, not that your provider account has model access or that every generated 4Ã—4 sheet will be artistically perfect.
+Backend tests use mocks and local sample images. They do not make live image-provider requests. A passing suite verifies application logic, not that your provider account has model access or that every generated 4×4 sheet will be artistically perfect.
 
 Run frontend checks from `StickerLab\ui`:
 

@@ -1,9 +1,10 @@
 """StickerLab FastAPI application entry point."""
 from pathlib import Path
+import asyncio
 import logging
 import uuid
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from config import get_settings
 from models.job_models import StickerJob
@@ -25,6 +26,15 @@ logging.basicConfig(
 logger = logging.getLogger("stickerlab.app")
 
 BASE_DIR = Path(__file__).resolve().parent
+
+# Job states after which the status no longer changes on its own.
+FINAL_STATES = {"completed", "partially_completed", "failed", "clarification_required"}
+# Server-Sent Events: how often the in-memory job is checked, how often a keep-alive
+# comment is sent when nothing changes (proxies drop idle connections, the Next.js dev
+# proxy after 30 s), and the longest a single stream stays open before the client reconnects.
+SSE_CHECK_SECONDS = 0.5
+SSE_HEARTBEAT_SECONDS = 10.0
+SSE_MAX_SECONDS = 15 * 60
 
 app = FastAPI(
     title="StickerLab API",
@@ -167,6 +177,49 @@ async def retry_failed(job_id: str, background_tasks: BackgroundTasks):
 @app.get("/api/status/{job_id}", response_model=JobStatusResponse)
 async def status(job_id: str):
     return _status_response(_get_job_or_404(job_id))
+
+
+@app.get("/api/events/{job_id}")
+async def job_events(job_id: str, request: Request):
+    """Stream the job status as Server-Sent Events until the job reaches a final state.
+
+    Each change is sent as `event: status` with the same JSON as /api/status. The first
+    event is sent at once, so a client that reconnects always gets the current state.
+    Clients should fall back to polling /api/status if the stream is unavailable.
+    """
+    _get_job_or_404(job_id)
+
+    async def stream():
+        loop = asyncio.get_running_loop()
+        started = last_write = loop.time()
+        last_payload = None
+        event_id = 0
+        while True:
+            job = JOBS.get(job_id)
+            if job is None:
+                return
+            payload = _status_response(job).model_dump_json()
+            now = loop.time()
+            if payload != last_payload:
+                last_payload = payload
+                last_write = now
+                event_id += 1
+                yield f"id: {event_id}\nevent: status\ndata: {payload}\n\n"
+                if job.status in FINAL_STATES:
+                    return
+            elif now - last_write >= SSE_HEARTBEAT_SECONDS:
+                last_write = now
+                yield ": keep-alive\n\n"
+            if now - started >= SSE_MAX_SECONDS or await request.is_disconnected():
+                return
+            await asyncio.sleep(SSE_CHECK_SECONDS)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        # no-transform stops compression middleware (Next.js included) from buffering the stream.
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/api/results/{job_id}")

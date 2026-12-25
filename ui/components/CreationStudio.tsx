@@ -6,12 +6,20 @@ import { DragEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } fr
 import Icon from "./Icon";
 import { useToast } from "./ToastProvider";
 import { cacheBusted, responseError } from "@/lib/api";
+import { readJobEvents } from "@/lib/job-events";
 import type { JobState, JobStatus, ReferenceMode, StickerPlan } from "@/lib/sticker-types";
 
 type GenerationStep = "plan" | "generate" | "cut" | "done";
 type CreationMode = "pack" | "single";
 type GenerateResponse = { job_id: string; status: string; message: string };
 type RegenerateResponse = { success: boolean; number: number; image_url: string; message: string };
+
+const FINAL_STATES: JobStatus["status"][] = ["completed", "partially_completed", "failed", "clarification_required"];
+/** Polling is the fallback when the live stream is unavailable. */
+const POLL_INTERVAL_MS = 2000;
+/** Reconnects after a live stream drops, before switching to polling. */
+const STREAM_RECONNECTS = 3;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const singleSuggestions = [
   { label: "cute cat", prompt: "A cute cat with big sparkling eyes waving hello" },
@@ -68,7 +76,7 @@ export default function CreationStudio() {
   const workspaceRef = useRef<HTMLElement>(null);
   const activeJobRef = useRef<string | null>(null);
   const planLoadedForRef = useRef<string | null>(null);
-  const pollControllerRef = useRef<AbortController | null>(null);
+  const watchControllerRef = useRef<AbortController | null>(null);
   const referenceUrlRef = useRef<string | null>(null);
 
   const clearReference = useCallback(() => {
@@ -93,9 +101,9 @@ export default function CreationStudio() {
     setReferenceFile(file);
   }, [clearReference, showToast]);
 
-  const stopPolling = useCallback(() => {
-    pollControllerRef.current?.abort();
-    pollControllerRef.current = null;
+  const stopWatching = useCallback(() => {
+    watchControllerRef.current?.abort();
+    watchControllerRef.current = null;
   }, []);
 
   const updateStep = useCallback((data: JobStatus) => {
@@ -126,6 +134,20 @@ export default function CreationStudio() {
     }
   }, []);
 
+  /** Applies one status update. Returns true once the job is in a final state. */
+  const applyStatus = useCallback(async (id: string, data: JobStatus, signal: AbortSignal) => {
+    if (activeJobRef.current !== id || signal.aborted) return true;
+    setJob(data);
+    setConnectionError("");
+    updateStep(data);
+    if (data.status === "clarification_required") {
+      setFormError(data.message || "Please check the quantities in your prompt and try again.");
+    }
+    if (data.plan_ready) await loadPlan(id, signal);
+    return FINAL_STATES.includes(data.status);
+  }, [loadPlan, updateStep]);
+
+  /** Fallback: ask for the status every POLL_INTERVAL_MS until the job is final. */
   const pollGeneration = useCallback(async (id: string, controller: AbortController) => {
     let consecutiveErrors = 0;
     while (activeJobRef.current === id && !controller.signal.aborted) {
@@ -138,37 +160,44 @@ export default function CreationStudio() {
           throw new Error(await responseError(response, "Could not read generation status."));
         }
         const data = await response.json() as JobStatus;
-        if (activeJobRef.current !== id || controller.signal.aborted) break;
         consecutiveErrors = 0;
-        setJob(data);
-        setConnectionError("");
-        updateStep(data);
-        if (data.status === "clarification_required") {
-          setFormError(data.message || "Please check the quantities in your prompt and try again.");
-        }
-        if (data.plan_ready) await loadPlan(id, controller.signal);
-        if (["completed", "partially_completed", "failed", "clarification_required"].includes(data.status)) break;
+        if (await applyStatus(id, data, controller.signal)) break;
       } catch (error) {
         if (controller.signal.aborted || activeJobRef.current !== id) break;
         consecutiveErrors += 1;
         setConnectionError(error instanceof Error ? error.message : "Lost connection while checking generation progress.");
         if (consecutiveErrors >= 5) break;
       }
-      await new Promise((resolve) => setTimeout(resolve, 1800));
+      await wait(POLL_INTERVAL_MS);
     }
-  }, [loadPlan, updateStep]);
+  }, [applyStatus]);
 
-  const startPolling = useCallback((id: string) => {
-    stopPolling();
+  /**
+   * Live updates over Server-Sent Events, reconnecting a few times if the stream drops.
+   * If the stream is unavailable (old server, buffering proxy) or keeps dropping, poll.
+   */
+  const watchGeneration = useCallback(async (id: string, controller: AbortController) => {
+    const isActive = () => activeJobRef.current === id && !controller.signal.aborted;
+    for (let attempt = 0; attempt <= STREAM_RECONNECTS && isActive(); attempt += 1) {
+      const result = await readJobEvents(id, controller.signal, (data) => applyStatus(id, data, controller.signal));
+      if (result === "finished") return;
+      if (result === "unavailable") break;
+      // The stream sends the current state on reconnect, so nothing is missed.
+      await wait(1000 * (attempt + 1));
+    }
+    if (isActive()) await pollGeneration(id, controller);
+  }, [applyStatus, pollGeneration]);
+
+  const startWatching = useCallback((id: string) => {
+    stopWatching();
     const controller = new AbortController();
-    pollControllerRef.current = controller;
-    void pollGeneration(id, controller);
-  }, [pollGeneration, stopPolling]);
-
+    watchControllerRef.current = controller;
+    void watchGeneration(id, controller);
+  }, [watchGeneration, stopWatching]);
   useEffect(() => () => {
-    stopPolling();
+    stopWatching();
     if (referenceUrlRef.current) URL.revokeObjectURL(referenceUrlRef.current);
-  }, [stopPolling]);
+  }, [stopWatching]);
 
   const showWorkspace = (nextPrompt: string) => {
     setSubmittedPrompt(nextPrompt);
@@ -210,7 +239,7 @@ export default function CreationStudio() {
       setJobId(body.job_id);
       setJobMode(mode);
       showWorkspace(cleanPrompt);
-      startPolling(body.job_id);
+      startWatching(body.job_id);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Unable to connect to StickerLab. Is the FastAPI server running?");
     } finally {
@@ -292,7 +321,7 @@ export default function CreationStudio() {
       setFormError("");
       setConnectionError("");
       setStep("generate");
-      startPolling(jobId);
+      startWatching(jobId);
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Retry failed.");
     } finally {
@@ -302,7 +331,7 @@ export default function CreationStudio() {
 
   const startNewPack = () => {
     activeJobRef.current = null;
-    stopPolling();
+    stopWatching();
     setJobId(null);
     setJob(null);
     setPlan(null);
