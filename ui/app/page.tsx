@@ -22,7 +22,7 @@ export default function Home() {
             </div>
             <div className="hero-proof">
               <span className="proof-avatars"><i>🐼</i><i>🐸</i><i>🐱</i></span>
-              <span><b>Made for your imagination</b><small>One prompt. Sixteen stickers.</small></span>
+              <span><b>Made for your imagination</b><small>One prompt. Nine stickers.</small></span>
             </div>
           </div>
           <div className="hero-visual" aria-label="Colorful sticker examples">
@@ -53,12 +53,12 @@ export default function Home() {
               <b>Creation Studio</b>
               <p>Turn images or text into stickers.</p>
             </Link>
-            <button className="studio-card" type="button" data-soon="Editing Studio is not available in this demo yet.">
+            <Link className="studio-card" href="/editing">
               <span className="studio-icon pink-icon"><Icon name="i-edit" /></span>
               <span className="studio-arrow"><Icon name="i-arrow" /></span>
               <b>Editing Studio</b>
               <p>Customize with powerful tools.</p>
-            </button>
+            </Link>
             <button className="studio-card" type="button" data-soon="My Gallery is not available in this demo yet.">
               <span className="studio-icon green-icon"><Icon name="i-folder" /></span>
               <span className="studio-arrow"><Icon name="i-arrow" /></span>

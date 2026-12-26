@@ -728,7 +728,7 @@ export default function CreationStudio() {
       </main>
       <footer className="page-footer">
         <span>© 2026 StickerLab</span>
-        <span>One idea. Sixteen stickers.</span>
+        <span>One idea. Nine stickers.</span>
       </footer>
     </>
   );
