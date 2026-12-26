@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
+import { MotionConfig } from "motion/react";
+import AccountMenu from "./AccountMenu";
+import Magnetic from "./Magnetic";
 import Icon, { IconName } from "./Icon";
 import { useToast } from "./ToastProvider";
 
@@ -14,7 +17,7 @@ const navigation: Array<
   { label: "Explore", icon: "i-compass", soon: "Explore is not available in this demo yet." },
   { label: "Create", href: "/create", icon: "i-create" },
   { label: "Edit", href: "/editing", icon: "i-edit" },
-  { label: "My Gallery", icon: "i-gallery", soon: "My Gallery is not available in this demo yet." },
+  { label: "My Gallery", href: "/gallery", icon: "i-gallery" },
   { label: "Favorites", icon: "i-heart", soon: "Favorites is not available in this demo yet." },
 ];
 
@@ -63,6 +66,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
+    // Motion honours the visitor's reduced-motion setting everywhere in the app.
+    <MotionConfig reducedMotion="user">
+    <a className="skip-link" href="#main-content">Skip to content</a>
     <div className="app-shell">
       <aside className="sidebar" id="sidebar">
         <Link className="brand" href="/" aria-label="StickerLab home" onClick={closeSidebar}>
@@ -87,9 +93,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               );
             }
             return (
-              <button className="nav-item" type="button" data-soon={item.soon} key={item.label}>
+              <button className="nav-item is-soon" type="button" data-soon={item.soon} key={item.label}>
                 <Icon name={item.icon} />
                 {item.label}
+                <span className="soon-tag">Soon</span>
               </button>
             );
           })}
@@ -97,11 +104,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <div className="sidebar-bottom">
           <div className="pro-card">
             <span className="pro-icon"><Icon name="i-crown" /></span>
-            <b>Pro Plan</b>
-            <p>Unlock more features &amp; more!</p>
-            <button type="button" data-soon="Pro plans are not available in this demo.">
-              Upgrade <span>→</span>
-            </button>
+            <span><b>Pro plan</b><small>Coming soon</small></span>
           </div>
           <div className="user-mini">
             <span className="avatar">SL</span>
@@ -132,26 +135,29 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </button>
           <form className="search-box" id="searchForm" role="search" onSubmit={submitSearch}>
             <Icon name="i-search" />
-            <input type="search" id="searchInput" placeholder="Search stickers..." aria-label="Search stickers" />
+            <input type="search" id="searchInput" placeholder="Search is coming soon" aria-label="Search stickers" />
           </form>
           <div className="topbar-actions">
             <button
-              className="icon-button"
+              className="icon-button bell-button"
               type="button"
               aria-label="Notifications"
-              data-soon="Notifications are not available in this demo yet."
+              data-soon="Notifications are coming soon."
             >
               <Icon name="i-bell" />
             </button>
-            <Link className="button button-primary top-create" href="/create" onClick={closeSidebar}>
-              <Icon name="i-create" />
-              <span>Create</span>
-            </Link>
-            <span className="avatar top-avatar" aria-label="Local creator">SL</span>
+            <Magnetic strength={0.2} max={6}>
+              <Link className="button button-primary top-create" href="/create" onClick={closeSidebar}>
+                <Icon name="i-create" />
+                <span>Create</span>
+              </Link>
+            </Magnetic>
+            <AccountMenu onNavigate={closeSidebar} />
           </div>
         </header>
-        {children}
+        <div className="app-content" id="main-content" tabIndex={-1}>{children}</div>
       </div>
     </div>
+    </MotionConfig>
   );
 }

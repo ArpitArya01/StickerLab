@@ -1239,9 +1239,72 @@ export default function EditingStudio() {
 
   const panReady = handTool || spaceHeld;
 
-  // Panning runs in the capture phase so it wins over the canvas tools underneath.
+  // Two-finger pinch on touch screens: zooms around the fingers and pans with them, 1:1.
+  const touchPointsRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{ ids: [number, number]; distance: number; mid: { x: number; y: number }; camera: Camera } | null>(null);
+
+  const pinchGeometry = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+    distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+    mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+  });
+
+  const updatePinch = () => {
+    const pinch = pinchRef.current;
+    const stage = stageRef.current;
+    if (!pinch || !stage) return;
+    const a = touchPointsRef.current.get(pinch.ids[0]);
+    const b = touchPointsRef.current.get(pinch.ids[1]);
+    if (!a || !b) return;
+    const { distance, mid } = pinchGeometry(a, b);
+    const start = pinch.camera;
+    const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, start.scale * (distance / pinch.distance)));
+    const box = stage.getBoundingClientRect();
+    const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    // The scene point that was under the fingers' midpoint stays under it.
+    const before = rotateVector(pinch.mid.x - centre.x, pinch.mid.y - centre.y, -start.rotation);
+    const after = rotateVector(mid.x - centre.x, mid.y - centre.y, -start.rotation);
+    setCamera({
+      ...start,
+      scale,
+      x: start.x + before.x / start.scale - after.x / scale,
+      y: start.y + before.y / start.scale - after.y / scale,
+    });
+  };
+
+  // Panning and pinching run in the capture phase so they win over the canvas tools underneath.
   const onStagePointerDownCapture = (event: PointerEvent<HTMLDivElement>) => {
     const stage = stageRef.current;
+    if (stage && image && event.pointerType === "touch") {
+      touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const points = [...touchPointsRef.current.entries()];
+      if (points.length === 2) {
+        event.preventDefault();
+        event.stopPropagation();
+        // The first finger may have started a tool. Drop it: a brush stroke or lasso is discarded.
+        interactionRef.current = null;
+        endChangeGroup();
+        setLiveMask(null);
+        setLassoPoints([]);
+        if (panRef.current) {
+          panRef.current = null;
+          setPanning(false);
+        }
+        const [[idA, a], [idB, b]] = points;
+        pinchRef.current = { ids: [idA, idB], ...pinchGeometry(a, b), camera };
+        for (const id of [idA, idB]) {
+          try {
+            stage.setPointerCapture(id);
+          } catch {
+            // The pointer may already be gone.
+          }
+        }
+        return;
+      }
+      if (points.length > 2) {
+        event.stopPropagation();
+        return;
+      }
+    }
     if (!stage || !image || !(panReady || event.button === 1)) return;
     event.preventDefault();
     event.stopPropagation();
@@ -1251,6 +1314,14 @@ export default function EditingStudio() {
   };
 
   const onStagePointerMoveCapture = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch" && touchPointsRef.current.has(event.pointerId)) {
+      touchPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pinchRef.current) {
+        event.stopPropagation();
+        if (pinchRef.current.ids.includes(event.pointerId)) updatePinch();
+        return;
+      }
+    }
     const pan = panRef.current;
     if (!pan || pan.pointerId !== event.pointerId) return;
     event.stopPropagation();
@@ -1260,6 +1331,22 @@ export default function EditingStudio() {
   };
 
   const onStagePointerUpCapture = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch") {
+      touchPointsRef.current.delete(event.pointerId);
+      const pinch = pinchRef.current;
+      if (pinch) {
+        event.stopPropagation();
+        // Lifting either finger ends the pinch. The other finger does nothing until it lifts too.
+        if (pinch.ids.includes(event.pointerId)) pinchRef.current = null;
+        if (stageRef.current?.hasPointerCapture(event.pointerId)) stageRef.current.releasePointerCapture(event.pointerId);
+        return;
+      }
+      if (touchPointsRef.current.size > 0 && !interactionRef.current && !panRef.current) {
+        // A finger left over from a finished pinch.
+        event.stopPropagation();
+        return;
+      }
+    }
     const pan = panRef.current;
     if (!pan || pan.pointerId !== event.pointerId) return;
     event.stopPropagation();
@@ -1899,8 +1986,8 @@ export default function EditingStudio() {
         {/* Left: intro + tools */}
         <aside className="ed-card ed-tools">
           <p className="ed-kicker"><Icon name="i-sparkle" /> Editing Studio</p>
-          <h1>Edit Your Sticker</h1>
-          <p className="ed-intro">Add text, effects and make it truly yours.</p>
+          <h1>Edit your sticker</h1>
+          <p className="ed-intro">Add text, shapes, borders and effects, then export a PNG.</p>
           <nav className="ed-tool-list" aria-label="Editing tools">
             {tools.map((tool) => (
               <button
@@ -1941,7 +2028,7 @@ export default function EditingStudio() {
                 <Icon name="i-close" /> Remove image
               </button>
             )}
-            <Link className="ed-create-link" href="/create">or create a new pack <span>→</span></Link>
+            <Link className="ed-create-link" href="/create">or create a new pack</Link>
           </div>
         </aside>
 
@@ -2221,7 +2308,7 @@ export default function EditingStudio() {
                     <Toggle id="ed-border" label="Border" checked={targetStyle.border} onChange={(border) => updateTargetStyle({ border }, "border")} />
                     <Slider
                       id="ed-border-size"
-                      label="Border Size"
+                      label="Border size"
                       value={targetStyle.borderSize}
                       min={1}
                       max={20}
@@ -2244,7 +2331,7 @@ export default function EditingStudio() {
                   <Toggle id="ed-shadow" label="Shadow" checked={targetStyle.shadow} onChange={(shadow) => updateTargetStyle({ shadow }, "shadow")} />
                   <Slider
                     id="ed-shadow-blur"
-                    label="Shadow Blur"
+                    label="Shadow blur"
                     value={targetStyle.shadowBlur}
                     min={1}
                     max={30}
@@ -2349,6 +2436,7 @@ export default function EditingStudio() {
                     type="button"
                     className="button button-primary ed-full"
                     disabled={(!image && !cutPhoto) || working}
+                    aria-busy={working && Boolean(aiProgress)}
                     onClick={() => void removeBackgroundWithAI(cutPhoto ?? undefined)}
                   >
                     {working && aiProgress ? "Removing…" : "Remove background with AI"}
@@ -2370,6 +2458,7 @@ export default function EditingStudio() {
                     type="button"
                     className="button button-secondary ed-full"
                     disabled={(!image && !cutPhoto) || working}
+                    aria-busy={working && !aiProgress}
                     onClick={() => (cutPhoto ? removePhotoPlainBackground(cutPhoto) : removeWholeBackground())}
                   >
                     {working && !aiProgress ? "Working…" : "Remove plain background"}
@@ -2661,6 +2750,7 @@ export default function EditingStudio() {
                         type="button"
                         className="button button-primary ed-full"
                         disabled={working}
+                        aria-busy={working && Boolean(aiProgress)}
                         onClick={() => void removeBackgroundWithAI(selectedPhoto)}
                       >
                         {working && aiProgress ? "Removing…" : "Remove background with AI"}
@@ -2807,8 +2897,8 @@ export default function EditingStudio() {
           </div>
 
           <div className="ed-panel-footer">
-            <button type="button" className="button button-primary ed-export" disabled={!image || exporting} onClick={exportSticker}>
-              {exporting ? "Exporting…" : "Export Sticker"}
+            <button type="button" className="button button-primary ed-export" disabled={!image || exporting} aria-busy={exporting} onClick={exportSticker}>
+              {exporting ? "Exporting…" : "Export sticker"}
               <Icon name="i-download" />
             </button>
           </div>

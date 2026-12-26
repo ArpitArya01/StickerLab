@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import CreationStudio from "@/components/CreationStudio";
 
 export const metadata: Metadata = {
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function CreatePage() {
-  return <CreationStudio />;
+  return (
+    <Suspense fallback={<main className="page-content create-page" aria-busy="true" />}>
+      <CreationStudio />
+    </Suspense>
+  );
 }

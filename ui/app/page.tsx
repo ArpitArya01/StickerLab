@@ -1,50 +1,53 @@
 import Link from "next/link";
+import HeroSheet from "@/components/HeroSheet";
 import Icon from "@/components/Icon";
+import Magnetic from "@/components/Magnetic";
+
+
+// Example stickers for the Trending row. They are samples, not real community posts,
+// and the page says so. Each opens the Creation Studio with a matching idea.
+const trending = [
+  { art: "art-lilac", emoji: "🐸", label: "PEACE", handle: "@frogfriend", likes: "9.8K", prompt: "A calm frog making peace signs, 9 different moods" },
+  { art: "art-peach", emoji: "👻", label: "BOO!", handle: "@ghostclub", likes: "11.2K", prompt: "A kawaii ghost with tiny arms and different spooky moods" },
+  { art: "art-green", emoji: "🌵", label: "GOOD VIBES", handle: "@plantpal", likes: "14.7K", prompt: "A cheerful cactus sharing good-vibes messages" },
+  { art: "art-blue", emoji: "🐳", label: "BE KIND", handle: "@oceanart", likes: "8.3K", prompt: "A friendly whale with kind words for a group chat" },
+  { art: "art-yellow", emoji: "🐥", label: "YOU GOT THIS", handle: "@happybird", likes: "6.1K", prompt: "A tiny chick cheering you on with motivational phrases" },
+];
 
 export default function Home() {
   return (
     <>
       <main className="page-content">
-        <section className="hero">
+        <section className="hero" aria-labelledby="heroTitle">
           <div className="hero-copy">
-            <p className="eyebrow">CREATE · EXPLORE · SHARE</p>
-            <h1>Turn anything<br />into a <em>sticker.</em></h1>
+            <h1 id="heroTitle">Turn anything<br />into a sticker.</h1>
             <p className="hero-description">
-              Create, edit and share stickers with the StickerLab community. Turn one idea into a pack of 9 in seconds.
+              Describe an idea or upload a photo. StickerLab draws one sheet and cuts it into 9 stickers you can edit and download.
             </p>
             <div className="hero-buttons">
-              <Link className="button button-primary button-large" href="/create">
-                Create Sticker <Icon name="i-arrow" />
-              </Link>
-              <button className="button button-secondary button-large" type="button" data-soon="Explore is not available in this demo yet.">
-                Explore Gallery
-              </button>
+              <Magnetic>
+                <Link className="button button-mat button-large" href="/create">
+                  <Icon name="i-create" />
+                  Create stickers
+                </Link>
+              </Magnetic>
+              <Magnetic>
+                <Link className="button button-mat-outline button-large" href="/editing">
+                  Edit a sticker
+                </Link>
+              </Magnetic>
             </div>
-            <div className="hero-proof">
-              <span className="proof-avatars"><i>🐼</i><i>🐸</i><i>🐱</i></span>
-              <span><b>Made for your imagination</b><small>One prompt. Nine stickers.</small></span>
-            </div>
+            <p className="hero-note">Download each sticker as a PNG, the whole pack as a ZIP, or as a WhatsApp sticker pack.</p>
           </div>
-          <div className="hero-visual" aria-label="Colorful sticker examples">
-            <div className="hero-blob" />
-            <span className="hero-spark spark-one">✦</span>
-            <span className="hero-spark spark-two">✳</span>
-            <div className="demo-sticker demo-one"><span>🐼</span><b>STAY COOL</b></div>
-            <div className="demo-sticker demo-two"><span>🌵</span><b>GOOD VIBES</b></div>
-            <div className="demo-sticker demo-three"><span>😺</span><b>HELLO!</b></div>
-            <div className="hero-note">
-              <Icon name="i-create" />
-              <span><b>AI magic</b><small>Made by you</small></span>
-            </div>
+          <div className="hero-visual">
+            <HeroSheet />
           </div>
         </section>
 
         <section className="studio-section" aria-labelledby="studioTitle">
           <div className="section-heading">
-            <div>
-              <p className="eyebrow purple">YOUR CREATIVE SPACE</p>
-              <h2 id="studioTitle">What will you make today?</h2>
-            </div>
+            <p className="eyebrow">YOUR CREATIVE SPACE</p>
+            <h2 className="section-title" id="studioTitle">What will you make today?</h2>
           </div>
           <div className="studio-grid">
             <Link className="studio-card" href="/create">
@@ -59,15 +62,15 @@ export default function Home() {
               <b>Editing Studio</b>
               <p>Customize with powerful tools.</p>
             </Link>
-            <button className="studio-card" type="button" data-soon="My Gallery is not available in this demo yet.">
+            <Link className="studio-card" href="/gallery">
               <span className="studio-icon green-icon"><Icon name="i-folder" /></span>
               <span className="studio-arrow"><Icon name="i-arrow" /></span>
               <b>User Gallery</b>
               <p>Showcase your creations.</p>
-            </button>
-            <button className="studio-card" type="button" data-soon="The public gallery is not available in this demo yet.">
+            </Link>
+            <button className="studio-card is-soon" type="button" data-soon="The public gallery is coming soon.">
               <span className="studio-icon orange-icon"><Icon name="i-users" /></span>
-              <span className="studio-arrow"><Icon name="i-arrow" /></span>
+              <span className="soon-tag studio-soon-tag">Soon</span>
               <b>Public Gallery</b>
               <p>Discover amazing stickers.</p>
             </button>
@@ -77,33 +80,31 @@ export default function Home() {
         <section className="trending-section" aria-labelledby="trendingTitle">
           <div className="section-heading inline-heading">
             <div>
-              <p className="eyebrow purple">FRESH FROM THE COMMUNITY</p>
-              <h2 id="trendingTitle">Trending Stickers</h2>
+              <p className="eyebrow">FRESH FROM THE COMMUNITY</p>
+              <h2 className="section-title" id="trendingTitle">Trending Stickers</h2>
+              <p className="section-intro">Example stickers until the public gallery opens. Pick one to make your own version.</p>
             </div>
-            <button className="text-link" type="button" data-soon="Explore is not available in this demo yet.">
-              View all <span>→</span>
+            <button className="text-link view-all" type="button" data-soon="The public gallery is coming soon.">
+              View all <Icon name="i-arrow" />
             </button>
           </div>
           <div className="trending-grid">
-            {[
-              { art: "art-lilac", emoji: "🐸", text: "PEACE", handle: "@frogfriend", likes: "♡ 9.8K" },
-              { art: "art-peach", emoji: "👻", text: "BOO!", handle: "@ghostclub", likes: "♡ 11.2K" },
-              { art: "art-green", emoji: "🌵", text: "GOOD VIBES", handle: "@plantpal", likes: "♡ 14.7K" },
-              { art: "art-blue", emoji: "🐳", text: "BE KIND", handle: "@oceanart", likes: "♡ 8.3K" },
-              { art: "art-yellow", emoji: "🐥", text: "YOU GOT THIS", handle: "@happybird", likes: "♡ 6.1K" },
-            ].map((item) => (
-              <button
+            {trending.map((item) => (
+              <Link
                 className="trend-card"
-                type="button"
-                data-soon="Sticker previews are not available in this demo."
+                href={`/create?prompt=${encodeURIComponent(item.prompt)}`}
                 key={item.handle}
+                aria-label={`${item.label} by ${item.handle}. Make your own version`}
               >
-                <span className={`trend-art ${item.art}`}>{item.emoji}<small>{item.text}</small></span>
-                <span className="trend-meta">
-                  <span className="trend-user"><i>{item.emoji}</i><b>{item.handle}</b></span>
-                  <span>{item.likes}</span>
+                <span className={`trend-art ${item.art}`} aria-hidden="true">
+                  <span className="die-cut">{item.emoji}</span>
+                  <small>{item.label}</small>
                 </span>
-              </button>
+                <span className="trend-meta" aria-hidden="true">
+                  <span className="trend-user"><i>{item.emoji}</i><b>{item.handle}</b></span>
+                  <span className="trend-likes"><Icon name="i-heart" />{item.likes}</span>
+                </span>
+              </Link>
             ))}
           </div>
         </section>

@@ -2,10 +2,14 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { motion } from "motion/react";
 import { DragEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
+import PathfinderLoader from "./PathfinderLoader";
 import { useToast } from "./ToastProvider";
 import { cacheBusted, responseError } from "@/lib/api";
+import { savePack } from "@/lib/gallery";
 import { readJobEvents } from "@/lib/job-events";
 import type { JobState, JobStatus, ReferenceMode, StickerPlan } from "@/lib/sticker-types";
 
@@ -21,6 +25,8 @@ const POLL_INTERVAL_MS = 2000;
 const STREAM_RECONNECTS = 3;
 const PACK_SIZE = 9; // must match PACK_SIZE in api/services/pack_layout.py
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The underline slides between the two tabs. A click starts it, so no bounce. */
+const TAB_SPRING = { type: "spring", duration: 0.3, bounce: 0 } as const;
 
 const singleSuggestions = [
   { label: "cute cat", prompt: "A cute cat with big sparkling eyes waving hello" },
@@ -36,6 +42,24 @@ const promptSuggestions = [
   { label: "aesthetic flower", prompt: "An aesthetic flower with soft pastel colors and a dreamy style" },
 ];
 
+// Ideas typed into the empty prompt box, so a new visitor sees what to write.
+const typingIdeas: Record<CreationMode, string[]> = {
+  pack: [
+    "A cute panda eating bamboo, 9 different moods…",
+    "My cat as a superhero, sleepy, angry and happy…",
+    "A tiny dragon with coffee, cheering you on…",
+    "A grumpy frog saying good morning, good night, thank you…",
+  ],
+  single: [
+    "A cute panda waving hello…",
+    "A rocket with a big smile, flying to the moon…",
+    "A slice of pizza wearing sunglasses…",
+  ],
+};
+const TYPE_MS = 45;
+const ERASE_MS = 18;
+const HOLD_MS = 2000;
+
 const steps: Array<{ id: GenerationStep; label: string }> = [
   { id: "plan", label: "Planning" },
   { id: "generate", label: "Generating" },
@@ -44,18 +68,23 @@ const steps: Array<{ id: GenerationStep; label: string }> = [
 ];
 
 function statusLabel(state: JobState | undefined) {
-  return String(state || "queued").replaceAll("_", " ").toUpperCase();
+  const label = String(state || "queued").replaceAll("_", " ");
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 export default function CreationStudio() {
   const { showToast } = useToast();
   const [mode, setMode] = useState<CreationMode>("pack");
   const [jobMode, setJobMode] = useState<CreationMode>("pack");
-  const [prompt, setPrompt] = useState("");
+  // The home page's "Ideas to try" cards open this page with ?prompt=... prefilled.
+  const searchParams = useSearchParams();
+  const [prompt, setPrompt] = useState(() => (searchParams.get("prompt") ?? "").slice(0, 3000));
   const [referenceFile, setReferenceFile] = useState<File | null>(null);
   const [referenceUrl, setReferenceUrl] = useState<string | null>(null);
   const [referenceMode, setReferenceMode] = useState<ReferenceMode>("same_character");
   const [dragOver, setDragOver] = useState(false);
+  /** Goes up by one each time a photo is accepted; used as a key to replay the bounce. */
+  const [caught, setCaught] = useState(0);
   const [formError, setFormError] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -79,6 +108,8 @@ export default function CreationStudio() {
   const planLoadedForRef = useRef<string | null>(null);
   const watchControllerRef = useRef<AbortController | null>(null);
   const referenceUrlRef = useRef<string | null>(null);
+  // What the gallery needs to save the running job when it finishes.
+  const galleryJobRef = useRef<{ id: string; prompt: string; mode: CreationMode } | null>(null);
 
   const clearReference = useCallback(() => {
     setReferenceFile(null);
@@ -100,6 +131,8 @@ export default function CreationStudio() {
     referenceUrlRef.current = objectUrl;
     setReferenceUrl(objectUrl);
     setReferenceFile(file);
+    // The upload box "catches" the photo: a short bounce that confirms it was accepted.
+    setCaught((count) => count + 1);
   }, [clearReference, showToast]);
 
   const stopWatching = useCallback(() => {
@@ -145,7 +178,12 @@ export default function CreationStudio() {
       setFormError(data.message || "Please check the quantities in your prompt and try again.");
     }
     if (data.plan_ready) await loadPlan(id, signal);
-    return FINAL_STATES.includes(data.status);
+    const final = FINAL_STATES.includes(data.status);
+    const saved = galleryJobRef.current;
+    if (final && saved?.id === id && data.previews.length) {
+      savePack({ id, prompt: saved.prompt, mode: saved.mode, stickers: data.previews });
+    }
+    return final;
   }, [loadPlan, updateStep]);
 
   /** Fallback: ask for the status every POLL_INTERVAL_MS until the job is final. */
@@ -199,6 +237,64 @@ export default function CreationStudio() {
     stopWatching();
     if (referenceUrlRef.current) URL.revokeObjectURL(referenceUrlRef.current);
   }, [stopWatching]);
+  const staticPlaceholder = mode === "single"
+    ? "A cute little monkey in a yellow hoodie, eating pizza and smiling…"
+    : "A cute little monkey in a yellow hoodie. Add scenes or moods like: sleeping, angry, eating pizza…";
+  const promptEmpty = prompt.length === 0;
+
+  // Types example ideas into the empty prompt box. It writes the placeholder straight to the
+  // DOM so the large studio doesn't re-render for every letter. Focus freezes it on a full idea.
+  useEffect(() => {
+    const box = inputRef.current;
+    if (!box || !promptEmpty) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ideas = typingIdeas[mode];
+    let idea = 0;
+    let chars = 0;
+    let phase: "type" | "hold" | "erase" = "type";
+    let timer = 0;
+    const tick = () => {
+      const text = ideas[idea];
+      if (document.activeElement === box) {
+        box.placeholder = text;
+        chars = text.length;
+        phase = "hold";
+        timer = window.setTimeout(tick, 400);
+        return;
+      }
+      if (phase === "type") {
+        chars += 1;
+        if (chars >= text.length) {
+          box.placeholder = text;
+          phase = "hold";
+          timer = window.setTimeout(tick, HOLD_MS);
+          return;
+        }
+        box.placeholder = `${text.slice(0, chars)}|`;
+        timer = window.setTimeout(tick, TYPE_MS);
+      } else if (phase === "hold") {
+        phase = "erase";
+        timer = window.setTimeout(tick, ERASE_MS);
+      } else {
+        chars -= 2;
+        if (chars <= 0) {
+          box.placeholder = "|";
+          chars = 0;
+          phase = "type";
+          idea = (idea + 1) % ideas.length;
+          timer = window.setTimeout(tick, 350);
+          return;
+        }
+        box.placeholder = `${text.slice(0, chars)}|`;
+        timer = window.setTimeout(tick, ERASE_MS);
+      }
+    };
+    timer = window.setTimeout(tick, 700);
+    return () => {
+      window.clearTimeout(timer);
+      box.placeholder = staticPlaceholder;
+    };
+  }, [mode, promptEmpty, staticPlaceholder]);
 
   const showWorkspace = (nextPrompt: string) => {
     setSubmittedPrompt(nextPrompt);
@@ -237,6 +333,7 @@ export default function CreationStudio() {
       }
       const body = await response.json() as GenerateResponse;
       activeJobRef.current = body.job_id;
+      galleryJobRef.current = { id: body.job_id, prompt: cleanPrompt, mode };
       setJobId(body.job_id);
       setJobMode(mode);
       showWorkspace(cleanPrompt);
@@ -277,12 +374,13 @@ export default function CreationStudio() {
         throw new Error(await responseError(response, "Could not regenerate this sticker."));
       }
       const body = await response.json() as RegenerateResponse;
-      setJob((current) => current ? {
-        ...current,
-        previews: current.previews.map((preview) => preview.number === number
-          ? { ...preview, image_url: cacheBusted(body.image_url, Date.now()) }
-          : preview),
-      } : current);
+      const freshUrl = cacheBusted(body.image_url, Date.now());
+      const swap = (previews: JobStatus["previews"]) => previews.map((preview) => preview.number === number
+        ? { ...preview, image_url: freshUrl }
+        : preview);
+      setJob((current) => current ? { ...current, previews: swap(current.previews) } : current);
+      const saved = galleryJobRef.current;
+      if (saved?.id === jobId && job) savePack({ id: jobId, prompt: saved.prompt, mode: saved.mode, stickers: swap(job.previews) });
       showToast("Sticker regenerated.");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Regeneration failed.");
@@ -378,15 +476,14 @@ export default function CreationStudio() {
       <main className="page-content create-page">
         <Link className="back-link" href="/">
           <Icon name="i-back" />
-          Back to Home
+          Back to home
         </Link>
         <div className="create-heading">
           <div>
-            <p className="eyebrow purple">AI STICKER MAKER</p>
             <h1>Creation Studio</h1>
-            <p>Turn your ideas into amazing stickers.</p>
+            <p>Describe an idea or add a photo. Get one sticker or a pack of {PACK_SIZE}.</p>
           </div>
-          <span className="heading-badge">{mode === "single" ? "1 sticker" : `${PACK_SIZE} stickers · 1 pack`}</span>
+          <span className="heading-badge"><Icon name="i-gallery" />{mode === "single" ? "1 sticker" : `${PACK_SIZE} stickers per pack`}</span>
         </div>
 
         <section className="creation-card" aria-label={mode === "single" ? "Create a single sticker" : "Create a sticker pack"} ref={creationCardRef}>
@@ -400,7 +497,8 @@ export default function CreationStudio() {
               onClick={() => { setMode("single"); setFormError(""); }}
             >
               <Icon name="i-create" />
-              Single Sticker
+              Single sticker
+              {mode === "single" && <motion.span className="tab-indicator" layoutId="creation-tab" transition={TAB_SPRING} />}
             </button>
             <button
               className={`creation-tab${mode === "pack" ? " active" : ""}`}
@@ -411,7 +509,8 @@ export default function CreationStudio() {
               onClick={() => { setMode("pack"); setFormError(""); }}
             >
               <Icon name="i-gallery" />
-              Sticker Pack
+              Sticker pack
+              {mode === "pack" && <motion.span className="tab-indicator" layoutId="creation-tab" transition={TAB_SPRING} />}
             </button>
           </div>
 
@@ -420,7 +519,7 @@ export default function CreationStudio() {
               <div className="input-panel">
                 <div className="panel-title"><h2>1. Add an image</h2><span>Optional</span></div>
                 <label
-                  className={`upload-zone${dragOver ? " drag-over" : ""}`}
+                  className={`upload-zone${dragOver ? " drag-over" : ""}${caught ? ` caught-${caught % 2}` : ""}`}
                   id="uploadZone"
                   htmlFor="referencePhoto"
                   onDragEnter={(event) => { event.preventDefault(); setDragOver(true); }}
@@ -439,7 +538,7 @@ export default function CreationStudio() {
                   <span className="upload-icon"><Icon name="i-upload" /></span>
                   <b>Upload an image</b>
                   <span>or drag and drop it here</span>
-                  <small>PNG, JPG or WEBP · Max 8MB</small>
+                  <small>PNG, JPG or WEBP, up to 8 MB</small>
                 </label>
                 <div className="reference-preview" id="referencePreview" hidden={!referenceUrl}>
                   {referenceUrl && (
@@ -495,9 +594,7 @@ export default function CreationStudio() {
                   ref={inputRef}
                   rows={5}
                   maxLength={3000}
-                  placeholder={mode === "single"
-                    ? "A cute little monkey in a yellow hoodie, eating pizza and smiling..."
-                    : "A cute little monkey in a yellow hoodie. Add scenes or moods like: sleeping, angry, eating pizza..."}
+                  placeholder={staticPlaceholder}
                   value={prompt}
                   onChange={(event) => setPrompt(event.target.value)}
                   onKeyDown={handlePromptKeyDown}
@@ -508,6 +605,7 @@ export default function CreationStudio() {
                     <button
                       type="button"
                       key={suggestion.label}
+                      aria-pressed={prompt === suggestion.prompt}
                       onClick={() => {
                         setPrompt(suggestion.prompt);
                         setFormError("");
@@ -522,10 +620,9 @@ export default function CreationStudio() {
             </div>
             <div className="generate-row">
               <p><Icon name="i-create" />{mode === "single" ? "Your idea becomes one standalone sticker." : `Your idea becomes one 3×3 sheet, then ${PACK_SIZE} separate stickers.`}</p>
-              <button className="button button-primary generate-button" id="ideaBtn" type="submit" disabled={isGenerating}>
+              <button className="button button-primary generate-button" id="ideaBtn" type="submit" disabled={isGenerating} aria-busy={isGenerating}>
                 <Icon name="i-create" />
-                <span>{isGenerating ? (mode === "single" ? "Creating your sticker…" : "Creating your pack…") : (mode === "single" ? "Generate Sticker" : "Generate Stickers")}</span>
-                <Icon name="i-arrow" />
+                <span>{isGenerating ? (mode === "single" ? "Creating your sticker…" : "Creating your pack…") : (mode === "single" ? "Create sticker" : "Create pack")}</span>
               </button>
             </div>
             <p className="form-error" id="formError" role="alert" hidden={!formError}>{formError}</p>
@@ -535,7 +632,6 @@ export default function CreationStudio() {
         <section className="workspace" id="workspace" aria-labelledby="workspaceTitle" ref={workspaceRef} hidden={!workspaceVisible}>
           <div className="workspace-card">
             <div className="workspace-topline">
-              <span className="eyebrow purple">{isSingle ? "YOUR STICKER" : "YOUR STICKER PACK"}</span>
               <span className="job-badge" id="jobStateBadge">{statusLabel(state)}</span>
             </div>
             <h2 id="workspaceTitle">{workspaceTitle}</h2>
@@ -560,7 +656,7 @@ export default function CreationStudio() {
               aria-valuemax={total}
               aria-valuenow={completed}
             >
-              <div className="progress-fill" id="progressFill" style={{ width: `${progress}%` }} />
+              <div className="progress-fill" id="progressFill" style={{ transform: `scaleX(${progress / 100})` }} />
             </div>
             <div className="progress-facts">
               <strong id="progressCount">{completed} / {total}</strong>
@@ -577,10 +673,10 @@ export default function CreationStudio() {
                 <>
                   <div className="plan-summary" id="planSummary">
                     {[
-                      ["CHARACTER", plan.character_description],
-                      ["ART STYLE", plan.overall_style],
-                      ["THEME", plan.overall_theme],
-                      ["PALETTE", (plan.color_palette || []).join(", ")],
+                      ["Character", plan.character_description],
+                      ["Art style", plan.overall_style],
+                      ["Theme", plan.overall_theme],
+                      ["Palette", (plan.color_palette || []).join(", ")],
                     ].map(([label, value]) => (
                       <p key={label}><b>{label}: </b>{value || "Not specified"}</p>
                     ))}
@@ -597,7 +693,7 @@ export default function CreationStudio() {
 
           <div className="results-section">
             <div className="results-toolbar">
-              <div><p className="eyebrow purple">YOUR COLLECTION</p><h2>Sticker gallery</h2></div>
+              <h2>Your stickers</h2>
               <div className="download-actions">
                 <a className="button button-secondary small-button-text" id="downloadZip" href={jobId ? `/api/download-zip/${encodeURIComponent(jobId)}` : "#"} hidden={completed === 0 || isSingle}>
                   <Icon name="i-download" />ZIP
@@ -639,6 +735,7 @@ export default function CreationStudio() {
                           fill
                           unoptimized
                           sizes="(max-width: 700px) 50vw, 33vw"
+                          className="sticker-img"
                           style={{ objectFit: "contain", filter: outlineFilter }}
                         />
                       </div>
@@ -664,9 +761,10 @@ export default function CreationStudio() {
                             className="tile-button"
                             data-regenerate={number}
                             disabled={regenerating.has(number)}
+                            aria-busy={regenerating.has(number)}
                             onClick={() => void handleRegenerate(number)}
                           >
-                            {regenerating.has(number) ? "Working…" : "Redo"}
+                            {regenerating.has(number) ? "Redoing…" : "Redo"}
                           </button>
                         </div>
                       </div>
@@ -676,13 +774,12 @@ export default function CreationStudio() {
                 return (
                   <article className={`sticker-card ${failure ? "is-failed" : "pending-card"}`} data-number={number} key={number}>
                     <div className={`sticker-art ${failure ? "failed-art" : "pending-art"}`}>
-                      <small>STICKER / {padded}</small>
-                      {failure ? <b className="failed-mark">!</b> : <span className="loader-ring" aria-hidden="true" />}
+                      {failure ? <b className="failed-mark">!</b> : <PathfinderLoader label="Generating sticker" />}
                     </div>
                     <div className="sticker-info">
                       <b>Sticker {padded}</b>
                       <small className={failure ? "sticker-scene" : ""}>
-                        {failure?.message || "WAITING TO GENERATE"}
+                        {failure?.message || "Waiting to generate"}
                       </small>
                     </div>
                   </article>
@@ -715,10 +812,16 @@ export default function CreationStudio() {
                 type="button"
                 hidden={!(failed > 0 && state && ["partially_completed", "failed"].includes(state))}
                 disabled={retrying}
+                aria-busy={retrying}
                 onClick={() => void retryFailed()}
               >
-                <Icon name="i-refresh" />Retry failed
+                <Icon name="i-refresh" />{retrying ? "Retrying…" : "Retry failed"}
               </button>
+              {completed > 0 && state && FINAL_STATES.includes(state) && jobId && (
+                <Link className="button button-secondary" href={`/gallery?pack=${encodeURIComponent(jobId)}`}>
+                  <Icon name="i-gallery" />Open in My gallery
+                </Link>
+              )}
               <button className="button button-secondary" id="newPackButton" type="button" onClick={startNewPack}>
                 {isSingle ? "Create another sticker" : "Create another pack"}
               </button>
