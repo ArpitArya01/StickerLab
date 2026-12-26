@@ -10,7 +10,7 @@ from utils.error_handler import IntegrationError
 logger = logging.getLogger("stickerlab.fal")
 
 FAL_RUN_BASE_URL = "https://fal.run"
-SHEET_SIZE = 2048  # square sheet, 4x4 cells of 512px each
+SHEET_SIZE = 2048  # square sheet, 3x3 cells of ~683px each
 
 
 def fal_is_configured(settings: Settings) -> bool:

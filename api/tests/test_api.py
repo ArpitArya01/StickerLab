@@ -63,7 +63,7 @@ def test_status_returns_real_job_progress():
         response = client.get(f"/api/status/{job_id}")
         assert response.status_code == 200
         assert response.json()["completed"] == 5
-        assert response.json()["progress"] == 31.25
+        assert response.json()["progress"] == 55.56
     finally:
         app_module.JOBS.pop(job_id, None)
 
@@ -115,3 +115,25 @@ def test_generate_accepts_cloudflare_credentials_with_local_planner(monkeypatch)
     response = client.post("/api/generate", json={"prompt": "A happy monkey in a yellow hoodie"})
     assert response.status_code == 202
     assert response.json()["status"] == "queued"
+
+
+def _job_with_files(tmp_path, total, count):
+    job_id = "12345678-1234-1234-1234-123456789abc"
+    paths = {}
+    for n in range(1, count + 1):
+        p = tmp_path / f"StickerLab_Sticker_{n:02d}.png"
+        p.write_bytes(b"png")
+        paths[n] = str(p)
+    job = StickerJob(job_id=job_id, prompt="A monkey", status="completed", total=total, completed=count, image_paths=paths)
+    app_module.JOBS[job_id] = job
+    return job_id
+
+
+def test_download_sticker_10_is_404_on_new_nine_sticker_job(tmp_path):
+    job_id = _job_with_files(tmp_path, 9, 9)
+    try:
+        assert client.get(f"/api/download/{job_id}/9").status_code == 200
+        assert client.get(f"/api/download/{job_id}/10").status_code == 404
+    finally:
+        app_module.JOBS.pop(job_id, None)
+

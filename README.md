@@ -1,21 +1,21 @@
-# StickerLab — Smart 16-Sticker Studio
+# StickerLab — Smart 9-Sticker Studio
 
-StickerLab turns one prompt into a 4×4 sheet containing 16 planned sticker designs, then uses Python/Pillow to split that single generated image into 16 individual PNG files.
+StickerLab turns one prompt into a 3×3 sheet containing 9 planned sticker designs, then uses Python/Pillow to split that single generated image into 9 individual PNG files.
 
 ## What's included in this build
 
 ### Level 1 — generation foundation
 - Local Python prompt planner; no AI agent or separate prompt-planning API is required.
 - Supports mixed counted groups such as `5 happy owls, 5 angry monkeys and 6 dancing pandas`.
-- If explicit group quantities do not total 16, the planner asks the user to correct the quantities instead of silently changing them.
+- If explicit group quantities do not total 9, the planner asks the user to correct the quantities instead of silently changing them.
 - User-described characters, moods and style take priority; StickerLab defaults fill unspecified details.
 - FLUX.2 Klein 9B is the primary Cloudflare Workers AI model.
 - FLUX.1 Schnell is the automatic text-only fallback for technical/model failures.
 - Optional reference-photo upload with **Same Character** and **Style Reference** modes.
 - JPG, PNG and WEBP uploads; 8 MB default limit; photos are normalized to a maximum side of 511 px for the Klein reference-image input and removed from disk after the generation attempt.
-- One successful contact-sheet request per pack, followed by local 4×4 splitting.
+- One successful contact-sheet request per pack, followed by local 3×3 splitting.
 - Individual PNG and ZIP downloads.
-- **Single Sticker** tab: one prompt produces one standalone sticker (one provider request, no 4×4 sheet). The API accepts `mode=single` on `POST /api/generate`; Redo regenerates it from the existing image.
+- **Single Sticker** tab: one prompt produces one standalone sticker (one provider request, no 3×3 sheet). The API accepts `mode=single` on `POST /api/generate`; Redo regenerates it from the existing image.
 
 ### Level 2 — first editing tools
 - Regenerate one selected sticker with a separate FLUX.1 Schnell request.
@@ -40,7 +40,7 @@ The outline controls currently affect the on-screen preview only; they do not re
 - Primary: fal.ai ByteDance Seedream 4.5 (`fal-ai/bytedance/seedream/v4.5/text-to-image`; `.../v4.5/edit` when a reference photo is uploaded). Needs `FAL_KEY`.
 - Backup (optional, used only if `FAL_KEY` is missing or fal.ai fails): Cloudflare FLUX, described below.
 
-Each pack is one 2048×2048 image that StickerLab splits into 16 stickers. Safety/moderation rejections are never routed around through the backup.
+Each pack is one 2048×2048 image that StickerLab splits into 9 stickers. Safety/moderation rejections are never routed around through the backup.
 
 ### Cloudflare backup
 
@@ -145,7 +145,7 @@ npm start
 - `POST /api/generate` — accepts JSON `{ "prompt": "..." }` or multipart form fields `prompt`, optional `reference_mode`, and optional `reference_photo`.
 - `GET /api/status/{job_id}` — job status and sticker previews.
 - `GET /api/events/{job_id}` — live job status as Server-Sent Events (`event: status`, same JSON as `/api/status`). The UI uses it first and falls back to polling `/api/status` every 2 seconds.
-- `GET /api/plan/{job_id}` — 16-scene plan.
+- `GET /api/plan/{job_id}` — 9-scene plan.
 - `POST /api/regenerate/{job_id}/{sticker_number}` — regenerate one sticker using FLUX.1 Schnell.
 - `GET /api/download/{job_id}/{sticker_number}` — individual PNG.
 - `GET /api/download-zip/{job_id}` — complete sticker package.
@@ -161,7 +161,7 @@ Run backend tests from the `StickerLab\api` folder:
 .\venv\Scripts\python.exe -m pytest -q
 ```
 
-Backend tests use mocks and local sample images. They do not make live image-provider requests. A passing suite verifies application logic, not that your provider account has model access or that every generated 4×4 sheet will be artistically perfect.
+Backend tests use mocks and local sample images. They do not make live image-provider requests. A passing suite verifies application logic, not that your provider account has model access or that every generated 3×3 sheet will be artistically perfect.
 
 Run frontend checks from `StickerLab\ui`:
 

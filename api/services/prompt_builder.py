@@ -1,4 +1,4 @@
-"""Build one 4x4 contact-sheet prompt: the user's own words first, then StickerLab's fixed rules."""
+"""Build one 3x3 contact-sheet prompt: the user's own words first, then StickerLab's fixed rules."""
 import re
 
 from models.sticker_models import StickerPlan
@@ -9,27 +9,27 @@ OTHER_STYLE_RE = re.compile(r"\b(anime|cartoon|chibi|kawaii|comic|doodle|vector|
 
 SHEET_RULES_TEMPLATE = """THE USER'S SUBJECT (highest priority): "{USER_PROMPT}"
 
-Your task is to create ONE high-quality, square 4×4 sticker contact sheet containing EXACTLY 16 distinct, individually separable stickers based entirely on the user's subject.
+Your task is to create ONE high-quality, square 3x3 sticker contact sheet containing EXACTLY 9 distinct, individually separable stickers based entirely on the user's subject.
 
 ### 1. CREATIVE INTERPRETATION
 - Treat the user's input as the primary subject.
 - Automatically interpret the subject and create the most appealing, creative and recognizable sticker pack.
-- If the subject is a character or living object, maintain the same character identity throughout all 16 stickers.
+- If the subject is a character or living object, maintain the same character identity throughout all 9 stickers.
 - If the subject is an object, maintain its recognizable shape, defining features and design.
-- If the subject is a concept, create 16 visually distinct interpretations of that concept.
+- If the subject is a concept, create 9 visually distinct interpretations of that concept.
 - Never introduce unrelated subjects or random characters.
 - Make creative decisions independently without asking the user for additional details.
 - If the user's input lists specific scenes, moods, poses, numbered stickers, several characters or quantities, follow them exactly for the stickers they describe, and invent the remaining stickers yourself.
 
 ### 2. STICKER VARIATIONS
-Create exactly 16 meaningfully different stickers.
+Create exactly 9 meaningfully different stickers.
 - Give every sticker a different pose, expression, action, angle or situation.
 - Choose variations that naturally suit the requested subject.
 - Use expressive and visually interesting compositions.
 - Avoid repetitive poses, duplicate expressions and nearly identical images.
-- No two stickers may look the same. Keep the face and identity features identical in all 16 stickers, but give every sticker a different facial expression AND a different gesture or body pose. Never repeat the same expression with the same gesture.
+- No two stickers may look the same. Keep the face and identity features identical in all 9 stickers, but give every sticker a different facial expression AND a different gesture or body pose. Never repeat the same expression with the same gesture.
 - Ensure each sticker communicates a clear visual idea.
-- Distribute visual variety evenly across all 16 cells.
+- Distribute visual variety evenly across all 9 cells.
 
 ### 3. CHARACTER AND DESIGN CONSISTENCY
 - Maintain consistent proportions, colors, recognizable features and visual style.
@@ -45,10 +45,10 @@ Create exactly 16 meaningfully different stickers.
 - Avoid visual clutter, blurry edges and distorted anatomy or geometry.
 
 ### 5. STICKER CUTTING AND SEPARATION — CRITICAL
-The entire image will be automatically divided into 16 equal square images. Therefore, strict cell separation is essential.
+The entire image will be automatically divided into 9 equal square images. Therefore, strict cell separation is essential.
 
-- Create a perfectly aligned 4-column × 4-row grid.
-- All 16 cells must have exactly equal dimensions.
+- Create a perfectly aligned 3-column x 3-row grid.
+- All 9 cells must have exactly equal dimensions.
 - Each cell must contain exactly ONE complete sticker.
 - Place each sticker centrally within its own cell.
 - Keep the entire sticker, including its white outline, safely inside its assigned cell.
@@ -70,27 +70,26 @@ The entire image will be automatically divided into 16 equal square images. Ther
 - Do not create connecting artwork between cells.
 
 ### 7. EXACT GRID STRUCTURE
-- Row 1: Stickers 1–4.
-- Row 2: Stickers 5–8.
-- Row 3: Stickers 9–12.
-- Row 4: Stickers 13–16.
+- Row 1: Stickers 1-3.
+- Row 2: Stickers 4-6.
+- Row 3: Stickers 7-9.
 - Maintain perfectly straight rows and columns.
 - No additional cells, partial stickers or empty cells.
 - No cell numbering, captions, labels, logos, watermarks or typography.
 
 ### 8. FINAL OUTPUT REQUIREMENTS
 - ONE square image only.
-- EXACTLY 16 complete stickers.
-- EXACTLY 4 columns and 4 rows.
+- EXACTLY 9 complete stickers.
+- EXACTLY 3 columns and 3 rows.
 - Plain white background.
 - Consistent visual style.
 - Clear separation for automatic cropping.
-- No additional artwork outside the 16 stickers.
+- No additional artwork outside the 9 stickers.
 
 PRIORITY ORDER:
 1. Correct interpretation of the user's subject.
-2. Exactly 16 distinct stickers (each with its own expression and gesture, same face features).
-3. Strict 4×4 grid alignment.
+2. Exactly 9 distinct stickers (each with its own expression and gesture, same face features).
+3. Strict 3x3 grid alignment.
 4. Complete stickers with safe cropping margins.
 5. Consistent and recognizable subject design.
 6. High-quality, attractive images in the style the user asked for.
@@ -99,10 +98,10 @@ FINAL INSTRUCTION: Generate the finished contact sheet directly. Do not explain 
 
 
 GRID_TEMPLATE_BLOCK = (
-    "IMAGE 1 IS THE GRID TEMPLATE: a square white canvas divided by thin grey lines into a 4x4 grid of 16 equal cells. "
+    "IMAGE 1 IS THE GRID TEMPLATE: a square white canvas divided by thin grey lines into a 3x3 grid of 9 equal cells. "
     "Use it as the exact layout. Keep the canvas square and keep the grid lines exactly where they are. "
-    "Draw exactly ONE sticker inside each of the 16 cells, centered in its cell, fully inside the lines, never touching or crossing a line. "
-    "Fill every one of the 16 cells; no cell may stay empty."
+    "Draw exactly ONE sticker inside each of the 9 cells, centered in its cell, fully inside the lines, never touching or crossing a line. "
+    "Fill every one of the 9 cells; no cell may stay empty."
 )
 
 

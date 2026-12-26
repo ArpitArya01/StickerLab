@@ -7,17 +7,17 @@ from services.sticker_planner import validate_requested_assignments
 from tests.conftest import make_plan_data
 
 
-def test_rejects_fewer_than_16_stickers():
+def test_rejects_fewer_than_9_stickers():
     data = make_plan_data()
-    data["stickers"] = data["stickers"][:15]
+    data["stickers"] = data["stickers"][:8]
     with pytest.raises(ValidationError):
         StickerPlan.model_validate(data)
 
 
-def test_rejects_more_than_16_stickers():
+def test_rejects_more_than_9_stickers():
     data = make_plan_data()
     extra = dict(data["stickers"][0])
-    extra["number"] = 17
+    extra["number"] = 10
     data["stickers"].append(extra)
     with pytest.raises(ValidationError):
         StickerPlan.model_validate(data)
@@ -25,7 +25,7 @@ def test_rejects_more_than_16_stickers():
 
 def test_rejects_duplicate_sticker_numbers():
     data = make_plan_data()
-    data["stickers"][15]["number"] = 1
+    data["stickers"][8]["number"] = 1
     with pytest.raises(ValidationError):
         StickerPlan.model_validate(data)
 

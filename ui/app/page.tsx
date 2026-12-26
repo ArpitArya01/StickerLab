@@ -10,7 +10,7 @@ export default function Home() {
             <p className="eyebrow">CREATE · EXPLORE · SHARE</p>
             <h1>Turn anything<br />into a <em>sticker.</em></h1>
             <p className="hero-description">
-              Create, edit and share stickers with the StickerLab community. Turn one idea into a pack of 16 in seconds.
+              Create, edit and share stickers with the StickerLab community. Turn one idea into a pack of 9 in seconds.
             </p>
             <div className="hero-buttons">
               <Link className="button button-primary button-large" href="/create">

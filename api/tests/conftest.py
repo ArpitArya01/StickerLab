@@ -5,7 +5,7 @@ from models.sticker_models import StickerPlan
 
 
 def make_plan_data(scenes=None):
-    scenes = scenes or [f"A monkey doing action {number}." for number in range(1, 17)]
+    scenes = scenes or [f"A monkey doing action {number}." for number in range(1, 10)]
     stickers = []
     for number, scene in enumerate(scenes, start=1):
         stickers.append(

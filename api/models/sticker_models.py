@@ -1,18 +1,19 @@
 """Validated models for sticker plans and API responses."""
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from services.pack_layout import PACK_SIZE
 
 
 class RequestedAssignment(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scene: str = Field(min_length=3, max_length=500)
-    sticker_number: Optional[int] = Field(default=None, ge=1, le=16)
-    target_count: int = Field(default=1, ge=1, le=16)
+    sticker_number: Optional[int] = Field(default=None, ge=1, le=PACK_SIZE)
+    target_count: int = Field(default=1, ge=1, le=PACK_SIZE)
 
 
 class StickerPlanItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    number: int = Field(ge=1, le=16)
+    number: int = Field(ge=1, le=PACK_SIZE)
     scene: str = Field(min_length=3, max_length=500)
     expression: str = Field(min_length=1, max_length=100)
     action: str = Field(min_length=1, max_length=160)
@@ -45,8 +46,8 @@ class StickerPlan(BaseModel):
             if not self.clarification_message.strip():
                 raise ValueError("A clarification message is required when clarification_required is true.")
             return self
-        if len(self.stickers) not in (1, 16):
-            raise ValueError(f"The planner must return exactly 16 stickers (or 1 for a single sticker); received {len(self.stickers)}.")
+        if len(self.stickers) not in (1, PACK_SIZE):
+            raise ValueError(f"The planner must return exactly {PACK_SIZE} stickers (or 1 for a single sticker); received {len(self.stickers)}.")
         numbers = [sticker.number for sticker in self.stickers]
         if sorted(numbers) != list(range(1, len(self.stickers) + 1)):
             raise ValueError(f"Sticker numbers must be unique and cover every number from 1 to {len(self.stickers)}.")

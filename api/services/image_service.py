@@ -1,11 +1,13 @@
-"""Image normalization, 4x4 contact-sheet slicing, and storage."""
+"""Image normalization, 3x3 contact-sheet slicing, and storage."""
 from io import BytesIO
 from pathlib import Path
 from PIL import Image, UnidentifiedImageError
 
+from services.pack_layout import GRID_COLS, GRID_ROWS, PACK_SIZE
+
 
 def split_contact_sheet(image_bytes: bytes, output_dir: str | Path, inset: int = 0) -> dict[int, Path]:
-    """Split one provider image into 16 equal cells, numbered row-major (1..16).
+    """Split one provider image into PACK_SIZE equal cells, numbered row-major (1..PACK_SIZE).
 
     inset trims that many pixels off every cell edge, to drop leftover grid lines.
     """
@@ -16,15 +18,15 @@ def split_contact_sheet(image_bytes: bytes, output_dir: str | Path, inset: int =
             source.load()
             image = source.convert("RGBA" if "A" in source.getbands() else "RGB")
             width, height = image.size
-            if width < 4 or height < 4:
+            if width < GRID_COLS or height < GRID_ROWS:
                 raise ValueError("The generated contact sheet is too small to split.")
             results: dict[int, Path] = {}
-            for number in range(1, 17):
-                row, col = divmod(number - 1, 4)
-                left = round(col * width / 4)
-                upper = round(row * height / 4)
-                right = round((col + 1) * width / 4)
-                lower = round((row + 1) * height / 4)
+            for number in range(1, PACK_SIZE + 1):
+                row, col = divmod(number - 1, GRID_COLS)
+                left = round(col * width / GRID_COLS)
+                upper = round(row * height / GRID_ROWS)
+                right = round((col + 1) * width / GRID_COLS)
+                lower = round((row + 1) * height / GRID_ROWS)
                 if inset > 0:
                     left, upper, right, lower = left + inset, upper + inset, right - inset, lower - inset
                 cell = image.crop((left, upper, right, lower))
@@ -32,7 +34,7 @@ def split_contact_sheet(image_bytes: bytes, output_dir: str | Path, inset: int =
                 cell.save(destination, format="PNG", optimize=True)
                 results[number] = destination
     except (UnidentifiedImageError, OSError) as exc:
-        raise ValueError("The image provider returned an image that could not be split into 16 stickers.") from exc
+        raise ValueError(f"The image provider returned an image that could not be split into {PACK_SIZE} stickers.") from exc
     return results
 
 

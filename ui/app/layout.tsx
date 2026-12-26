@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     default: "StickerLab — Turn anything into a sticker",
     template: "%s — StickerLab",
   },
-  description: "StickerLab turns one idea into a pack of 16 stickers.",
+  description: "StickerLab turns one idea into a pack of 9 stickers.",
 };
 
 export const viewport: Viewport = {

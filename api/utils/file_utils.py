@@ -2,6 +2,8 @@
 from pathlib import Path
 import re
 
+from services.pack_layout import PACK_SIZE
+
 
 def ensure_job_dir(outputs_dir: str | Path, job_id: str) -> Path:
     # Job IDs are generated as UUIDs by the server; still validate before joining paths.
@@ -19,6 +21,6 @@ def ensure_job_dir(outputs_dir: str | Path, job_id: str) -> Path:
 
 
 def sticker_filename(number: int) -> str:
-    if number < 1 or number > 16:
-        raise ValueError("Sticker number must be between 1 and 16.")
+    if number < 1 or number > PACK_SIZE:
+        raise ValueError(f"Sticker number must be between 1 and {PACK_SIZE}.")
     return f"StickerLab_Sticker_{number:02d}.png"

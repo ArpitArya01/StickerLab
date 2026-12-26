@@ -1,4 +1,4 @@
-"""Local, rule-based planning for a consistent 16-sticker pack.
+"""Local, rule-based planning for a consistent 9-sticker pack.
 
 No external language-model service is used here. The planner keeps explicitly numbered
 scenes from the user's prompt and fills remaining slots with varied, reusable scene ideas.
@@ -11,6 +11,7 @@ from typing import Iterable
 
 from pydantic import ValidationError
 
+from services.pack_layout import PACK_SIZE
 from models.sticker_models import (
     RequestedAssignment,
     StickerPlan,
@@ -106,7 +107,7 @@ def _read_numbered_scenes(lines: Iterable[str]) -> dict[int, str]:
             continue
         number = int(match.group(1))
         scene = match.group(2).strip().strip("-•* \t")
-        if 1 <= number <= 16 and len(scene) >= 3 and number not in scenes:
+        if 1 <= number <= PACK_SIZE and len(scene) >= 3 and number not in scenes:
             scenes[number] = scene[:500]
     return scenes
 
@@ -123,7 +124,7 @@ def _subject_description(prompt: str, numbered_scenes: dict[int, str]) -> str:
     text = " ".join(useful_lines).strip()
     text = re.sub(r"\s+", " ", text)
     text = re.sub(
-        r"^(?:please\s+)?(?:create|make|generate|draw|design)\s+(?:a\s+)?(?:set\s+of\s+)?(?:16\s+)?(?:individual\s+)?stickers?\s+(?:of|about|featuring|for)\s+",
+        r"^(?:please\s+)?(?:create|make|generate|draw|design)\s+(?:a\s+)?(?:set\s+of\s+)?(?:" + str(PACK_SIZE) + r"\s+)?(?:individual\s+)?stickers?\s+(?:of|about|featuring|for)\s+",
         "",
         text,
         flags=re.IGNORECASE,
@@ -181,8 +182,8 @@ def _counted_groups(prompt: str) -> list[tuple[int, str]]:
 
 def _create_counted_group_plan(user_prompt: str, groups: list[tuple[int, str]]) -> StickerPlan:
     total = sum(count for count, _ in groups)
-    if total != 16:
-        return StickerPlan(clarification_required=True, clarification_message=f"Your requested quantities add up to {total}, but a pack contains 16 stickers. Please adjust the quantities by {abs(16-total)}.")
+    if total != PACK_SIZE:
+        return StickerPlan(clarification_required=True, clarification_message=f"Your requested quantities add up to {total}, but a pack contains {PACK_SIZE} stickers. Please adjust the quantities by {abs(PACK_SIZE-total)}.")
     style, palette = _choose_style(user_prompt), _choose_palette(user_prompt)
     plan_items, assignments = [], []
     number = 1
@@ -222,7 +223,7 @@ def _make_item(number: int, subject: str, style: str, palette: list[str], scene:
 
 
 def create_sticker_plan(user_prompt: str) -> StickerPlan:
-    """Build a complete 16-sticker plan locally without a remote planner API."""
+    """Build a complete 9-sticker plan locally without a remote planner API."""
     groups = _counted_groups(user_prompt)
     if groups:
         return _create_counted_group_plan(user_prompt, groups)
@@ -236,7 +237,7 @@ def create_sticker_plan(user_prompt: str) -> StickerPlan:
     plan_items: list[StickerPlanItem] = []
     requested: list[RequestedAssignment] = []
     default_index = 0
-    for number in range(1, 17):
+    for number in range(1, PACK_SIZE + 1):
         if number in numbered_scenes:
             scene = numbered_scenes[number]
             requirement = scene
@@ -258,10 +259,10 @@ def create_sticker_plan(user_prompt: str) -> StickerPlan:
         clarification_message="",
         character_description=subject,
         overall_style=style,
-        overall_theme=f"A cohesive 16-sticker pack based on {subject}.",
+        overall_theme=f"A cohesive {PACK_SIZE}-sticker pack based on {subject}.",
         color_palette=palette,
         consistency_rules=[
-            "Keep the same main character or subject identity in all 16 images.",
+            f"Keep the same main character or subject identity in all {PACK_SIZE} images.",
             "Preserve the defining facial features, body proportions and recognizable details.",
             f"Use the same {style} throughout the pack.",
             "Vary the pose, expression and situation without changing the character design.",

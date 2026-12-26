@@ -240,7 +240,7 @@ img { max-width: 100%; }
 .editor-controls select { padding: 5px 8px; border: 1px solid #ddd7e3; border-radius: 7px; background: #fff; }
 .editor-controls input { width: 100px; accent-color: var(--purple); }
 .editor-controls b { color: var(--ink); }
-.sticker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 17px; }
+.sticker-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px; }
 .sticker-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: #fff; transition: transform .2s, box-shadow .2s; }
 .sticker-card.is-complete:hover { transform: translateY(-3px); box-shadow: 0 12px 24px #34234d12; }
 .sticker-card.is-failed { border-color: #efc2b6; }

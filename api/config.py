@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     fal_image_model: str = "fal-ai/bytedance/seedream/v4.5/text-to-image"
     fal_edit_model: str = "fal-ai/bytedance/seedream/v4.5/edit"
     fal_timeout_seconds: float = 120.0
-    # Send a blank 4x4 grid image to fal so the model fills each cell (set false for plain text-to-image).
+    # Send a blank 3x3 grid image to fal so the model fills each cell (set false for plain text-to-image).
     use_grid_template: bool = True
     grid_cell_inset: int = 8  # pixels trimmed from each cell edge to drop leftover grid lines
     grid_max_attempts: int = 2  # tries when some cells come back empty

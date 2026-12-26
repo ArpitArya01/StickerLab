@@ -17,6 +17,7 @@ from services.image_provider import generate_image_bytes, generate_pack_image, m
 from services.image_service import save_sticker_png
 from services.prompt_builder import build_generation_prompt, build_single_sticker_prompt
 from utils.error_handler import IntegrationError
+from services.pack_layout import PACK_SIZE
 from utils.file_utils import ensure_job_dir, sticker_filename
 
 logging.basicConfig(
@@ -38,7 +39,7 @@ SSE_MAX_SECONDS = 15 * 60
 
 app = FastAPI(
     title="StickerLab API",
-    description="Generate one AI contact sheet and split it into 16 individually downloadable stickers.",
+    description="Generate one AI contact sheet and split it into 9 individually downloadable stickers.",
     version="1.0.0",
 )
 
@@ -61,7 +62,7 @@ def _preview_list(job) -> list[StickerPreview]:
         previews.append(StickerPreview(
             number=number,
             scene=(item.preserved_user_requirement or job.plan.character_description) if item else "Generated sticker",
-            image_url=f"/outputs/{job.job_id}/{sticker_filename(number)}",
+            image_url=f"/outputs/{job.job_id}/{file_path.name}",
             download_url=f"/api/download/{job.job_id}/{number}",
         ))
     return previews
@@ -139,7 +140,7 @@ async def generate(request: Request, background_tasks: BackgroundTasks):
         finally:
             await reference_upload.close()
     single = mode == "single"
-    job = StickerJob(job_id=job_id, prompt=prompt, status="queued", mode=mode, total=1 if single else 16, reference_mode=reference_mode, reference_path=reference_path)
+    job = StickerJob(job_id=job_id, prompt=prompt, status="queued", mode=mode, total=1 if single else PACK_SIZE, reference_mode=reference_mode, reference_path=reference_path)
     JOBS[job_id] = job
     background_tasks.add_task(run_generation_job, job_id, settings)
     return GenerateResponse(job_id=job_id, status="queued", message="Your sticker is being prepared." if single else "Your sticker pack is being prepared.")
@@ -248,20 +249,20 @@ async def plan(job_id: str):
 
 @app.get("/api/download/{job_id}/{sticker_number}")
 async def download_sticker(job_id: str, sticker_number: int):
-    if sticker_number < 1 or sticker_number > 16:
-        raise HTTPException(status_code=404, detail="Sticker number must be from 1 to 16.")
     job = _get_job_or_404(job_id)
+    if sticker_number < 1 or sticker_number > job.total:
+        raise HTTPException(status_code=404, detail=f"Sticker number must be from 1 to {job.total}.")
     path = job.image_paths.get(sticker_number)
     if not path or not Path(path).is_file():
         raise HTTPException(status_code=404, detail="This sticker is not available. It may have failed to generate.")
-    return FileResponse(path, media_type="image/png", filename=sticker_filename(sticker_number))
+    return FileResponse(path, media_type="image/png", filename=Path(path).name)
 
 
 @app.post("/api/regenerate/{job_id}/{sticker_number}")
 async def regenerate_one_sticker(job_id: str, sticker_number: int):
     """Regenerate one selected sticker using text-only FLUX.1 Schnell."""
-    if sticker_number < 1 or sticker_number > 16: raise HTTPException(status_code=404, detail="Sticker number must be from 1 to 16.")
     job = _get_job_or_404(job_id)
+    if sticker_number < 1 or sticker_number > job.total: raise HTTPException(status_code=404, detail=f"Sticker number must be from 1 to {job.total}.")
     if job.mode == "single" and sticker_number != 1: raise HTTPException(status_code=404, detail="A single sticker only has sticker 1.")
     if not job.plan or sticker_number not in job.image_paths: raise HTTPException(status_code=409, detail="This sticker is not ready to regenerate.")
     item = next((entry for entry in job.plan.stickers if entry.number == sticker_number), None)
@@ -286,7 +287,7 @@ async def regenerate_one_sticker(job_id: str, sticker_number: int):
             image_bytes = await generate_image_bytes(prompt, sticker_number, settings)
             provider = "the image provider"
         save_sticker_png(image_bytes, job.image_paths[sticker_number])
-        return {"success": True, "number": sticker_number, "image_url": f"/outputs/{job_id}/{sticker_filename(sticker_number)}?v={uuid.uuid4().hex}", "message": f"Sticker regenerated with {provider}."}
+        return {"success": True, "number": sticker_number, "image_url": f"/outputs/{job_id}/{Path(job.image_paths[sticker_number]).name}?v={uuid.uuid4().hex}", "message": f"Sticker regenerated with {provider}."}
     except Exception as exc:
         message = exc.user_message if isinstance(exc, IntegrationError) else "Could not regenerate this sticker. Please try again."
         raise HTTPException(status_code=502, detail=message) from exc

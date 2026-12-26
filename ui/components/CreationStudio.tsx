@@ -19,6 +19,7 @@ const FINAL_STATES: JobStatus["status"][] = ["completed", "partially_completed",
 const POLL_INTERVAL_MS = 2000;
 /** Reconnects after a live stream drops, before switching to polling. */
 const STREAM_RECONNECTS = 3;
+const PACK_SIZE = 9; // must match PACK_SIZE in api/services/pack_layout.py
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const singleSuggestions = [
@@ -29,7 +30,7 @@ const singleSuggestions = [
 ];
 
 const promptSuggestions = [
-  { label: "cute cat", prompt: "A cute cat with big sparkling eyes, 16 different emotions" },
+  { label: "cute cat", prompt: "A cute cat with big sparkling eyes, 9 different emotions" },
   { label: "gaming logo", prompt: "A cool gaming logo with neon purple lightning and bold text" },
   { label: "kawaii ghost", prompt: "A kawaii ghost with tiny arms and different spooky moods" },
   { label: "aesthetic flower", prompt: "An aesthetic flower with soft pastel colors and a dreamy style" },
@@ -352,7 +353,7 @@ export default function CreationStudio() {
   const completed = Number(job?.completed || 0);
   const failed = Number(job?.failed || 0);
   const isSingle = jobMode === "single";
-  const total = Number(job?.total || (isSingle ? 1 : 16));
+  const total = Number(job?.total || (isSingle ? 1 : PACK_SIZE));
   const remaining = Math.max(0, total - completed - failed);
   const progress = Math.max(0, Math.min(100, Number(job?.progress || 0)));
   const state = job?.status;
@@ -385,7 +386,7 @@ export default function CreationStudio() {
             <h1>Creation Studio</h1>
             <p>Turn your ideas into amazing stickers.</p>
           </div>
-          <span className="heading-badge">{mode === "single" ? "1 sticker" : "16 stickers · 1 pack"}</span>
+          <span className="heading-badge">{mode === "single" ? "1 sticker" : `${PACK_SIZE} stickers · 1 pack`}</span>
         </div>
 
         <section className="creation-card" aria-label={mode === "single" ? "Create a single sticker" : "Create a sticker pack"} ref={creationCardRef}>
@@ -520,7 +521,7 @@ export default function CreationStudio() {
               </div>
             </div>
             <div className="generate-row">
-              <p><Icon name="i-create" />{mode === "single" ? "Your idea becomes one standalone sticker." : "Your idea becomes one 4×4 sheet, then 16 separate stickers."}</p>
+              <p><Icon name="i-create" />{mode === "single" ? "Your idea becomes one standalone sticker." : `Your idea becomes one 3×3 sheet, then ${PACK_SIZE} separate stickers.`}</p>
               <button className="button button-primary generate-button" id="ideaBtn" type="submit" disabled={isGenerating}>
                 <Icon name="i-create" />
                 <span>{isGenerating ? (mode === "single" ? "Creating your sticker…" : "Creating your pack…") : (mode === "single" ? "Generate Sticker" : "Generate Stickers")}</span>
@@ -571,7 +572,7 @@ export default function CreationStudio() {
               {connectionError || [job?.message || job?.current_step || "Preparing your generation job…", job?.provider_notice || ""].filter(Boolean).join(" ")}
             </p>
             <details className="plan-panel" id="planPanel" hidden={!plan || plan.clarification_required}>
-              <summary>{isSingle ? "View the sticker plan" : "View the 16-scene plan"}</summary>
+              <summary>{isSingle ? "View the sticker plan" : `View the ${total}-scene plan`}</summary>
               {plan && (
                 <>
                   <div className="plan-summary" id="planSummary">
@@ -623,7 +624,7 @@ export default function CreationStudio() {
               </label>
             </div>
             <div className={`sticker-grid${isSingle ? " single" : ""}`} id="resultsGrid">
-              {Array.from({ length: isSingle ? 1 : 16 }, (_, index) => {
+              {Array.from({ length: isSingle ? 1 : total }, (_, index) => {
                 const number = index + 1;
                 const padded = String(number).padStart(2, "0");
                 const preview = previewByNumber.get(number);
@@ -637,7 +638,7 @@ export default function CreationStudio() {
                           alt={`Sticker ${number}: ${preview.scene}`}
                           fill
                           unoptimized
-                          sizes="(max-width: 700px) 50vw, (max-width: 1180px) 33vw, 25vw"
+                          sizes="(max-width: 700px) 50vw, 33vw"
                           style={{ objectFit: "contain", filter: outlineFilter }}
                         />
                       </div>

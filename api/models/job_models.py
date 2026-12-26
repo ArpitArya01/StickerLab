@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
 from .sticker_models import StickerPlan
+from services.pack_layout import PACK_SIZE
 
 
 class StickerFailure(BaseModel):
@@ -15,13 +16,13 @@ class StickerJob(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     job_id: str
     prompt: str
-    mode: str = "pack"  # "pack" (16 stickers from one sheet) or "single" (one sticker)
+    mode: str = "pack"  # "pack" (PACK_SIZE stickers from one sheet) or "single" (one sticker)
     reference_mode: str = "none"
     reference_path: Optional[str] = None
     provider_used: str = ""
     provider_notice: str = ""
     status: str = "queued"
-    total: int = 16
+    total: int = PACK_SIZE
     completed: int = 0
     failed: int = 0
     current_step: str = "Waiting to start"
