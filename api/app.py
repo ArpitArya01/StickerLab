@@ -1,6 +1,7 @@
 """StickerLab FastAPI application entry point."""
 from pathlib import Path
 import asyncio
+import json
 import logging
 import os
 import re
@@ -8,10 +9,17 @@ import uuid
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from config import get_settings
 from models.job_models import StickerJob
 from models.sticker_models import GenerateRequest, GenerateResponse, JobStatusResponse, StickerPreview, FailedSticker
+from models.tool_models import ToolJobResponse, ToolStartResponse
 from services.job_manager import JOBS, run_generation_job, retry_failed_generation_job
+from services.fal_service import fal_is_configured
+from services.tool_images import ToolInputError, load_tool_image
+from services.tool_jobs import TOOL_JOBS, cleanup_old_tool_jobs, create_tool_job, run_tool_job
+from services.tools import ToolRequest, get_tool
 from services.zip_service import create_sticker_zip
 from services.wastickers_service import create_wastickers_pack, PACK_FILENAME
 from services.reference_service import normalize_reference_photo
@@ -372,6 +380,78 @@ async def download_wastickers(job_id: str):
         logger.exception("WhatsApp pack export failed for job %s", job_id)
         raise HTTPException(status_code=500, detail="The WhatsApp sticker pack could not be created. Please try again.") from exc
     return FileResponse(pack_path, media_type="application/octet-stream", filename=PACK_FILENAME)
+
+
+# ---------- Photo tools ----------
+
+def _first_validation_error(exc: ValidationError) -> str:
+    error = exc.errors()[0]
+    field = ".".join(str(part) for part in error.get("loc", ()) if part != "__root__")
+    return f"{field}: {error['msg']}" if field else error["msg"]
+
+
+@app.post("/api/tools/{tool_id}", response_model=ToolStartResponse, status_code=202)
+async def start_tool(tool_id: str, request: Request, background_tasks: BackgroundTasks):
+    """Start a photo tool. Multipart form: `images` (0 to 10 files), `options` (JSON text)."""
+    spec = get_tool(tool_id)
+    if spec is None:
+        raise HTTPException(status_code=404, detail="This tool was not found.")
+    settings = get_settings()
+    if spec.needs_fal and not fal_is_configured(settings):
+        raise HTTPException(status_code=503, detail="Missing server configuration: FAL_KEY. Set FAL_KEY in the server environment.")
+
+    form = await request.form(max_files=settings.max_collage_images + 2, max_fields=10)
+    try:
+        uploads = [item for item in form.getlist("images") if isinstance(item, StarletteUploadFile)]
+        if not spec.min_images <= len(uploads) <= spec.max_images:
+            if spec.min_images == spec.max_images:
+                noun = "photo" if spec.min_images == 1 else "photos"
+                raise HTTPException(status_code=422, detail=f"This tool needs exactly {spec.min_images} {noun}.")
+            raise HTTPException(status_code=422, detail=f"Add between {spec.min_images} and {spec.max_images} photos.")
+
+        raw_options = form.get("options")
+        try:
+            parsed = json.loads(raw_options) if isinstance(raw_options, str) and raw_options.strip() else {}
+        except json.JSONDecodeError:
+            parsed = None
+        if not isinstance(parsed, dict):
+            raise HTTPException(status_code=422, detail="Options must be a JSON object.")
+        try:
+            options = spec.options_model.model_validate(parsed)
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail=_first_validation_error(exc)) from exc
+
+        images = []
+        max_bytes = settings.max_tool_upload_mb * 1024 * 1024
+        for index, upload in enumerate(uploads, start=1):
+            data = await upload.read(max_bytes + 1)
+            try:
+                images.append(load_tool_image(data, upload.content_type or "", max_mb=settings.max_tool_upload_mb, max_side=spec.input_max_side))
+            except ToolInputError as exc:
+                prefix = f"Photo {index}: " if len(uploads) > 1 else ""
+                raise HTTPException(status_code=422, detail=prefix + str(exc)) from exc
+
+        tool_request = ToolRequest(images=images, options=options, settings=settings)
+        if spec.validate:
+            try:
+                spec.validate(tool_request)
+            except ToolInputError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await form.close()
+
+    cleanup_old_tool_jobs(settings)
+    job = create_tool_job(spec.id)
+    background_tasks.add_task(run_tool_job, job.job_id, spec, tool_request, settings)
+    return ToolStartResponse(job_id=job.job_id, status=job.status, message=job.message)
+
+
+@app.get("/api/tools/jobs/{job_id}", response_model=ToolJobResponse)
+async def tool_job_status(job_id: str):
+    job = TOOL_JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="This job was not found. It may have expired.")
+    return ToolJobResponse(job_id=job.job_id, tool=job.tool, status=job.status, message=job.message, outputs=job.outputs)
 
 
 # Mount outputs only after API routes so the explicit download endpoints take precedence.

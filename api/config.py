@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     max_prompt_length: int = 3000
     outputs_dir: str = "outputs"
 
+    # Photo tools (/api/tools/...).
+    fal_tool_timeout_seconds: float = 300.0
+    tool_output_ttl_hours: float = 6.0  # server copies of tool results are deleted after this
+    max_tool_upload_mb: int = 8
+    max_collage_images: int = 10
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
