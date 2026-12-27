@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { MotionConfig } from "motion/react";
 import AccountMenu from "./AccountMenu";
+import ToolsMenu from "./ToolsMenu";
 import Magnetic from "./Magnetic";
 import Icon, { IconName } from "./Icon";
 import { useToast } from "./ToastProvider";
@@ -17,6 +18,7 @@ const navigation: Array<
   { label: "Explore", icon: "i-compass", soon: "Explore is not available in this demo yet." },
   { label: "Create", href: "/create", icon: "i-create" },
   { label: "Edit", href: "/editing", icon: "i-edit" },
+  { label: "Tools", href: "/tools", icon: "i-tools" },
   { label: "My Gallery", href: "/gallery", icon: "i-gallery" },
   { label: "Favorites", icon: "i-heart", soon: "Favorites is not available in this demo yet." },
 ];
@@ -78,7 +80,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <nav className="side-nav" aria-label="Main navigation">
           {navigation.map((item) => {
             if ("href" in item) {
-              const active = pathname === item.href;
+              // Tools stays highlighted on every tool page.
+              const active = item.href === "/tools" ? pathname.startsWith("/tools") : pathname === item.href;
               return (
                 <Link
                   className={`nav-item${active ? " active" : ""}`}
@@ -146,6 +149,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Icon name="i-bell" />
             </button>
+            <ToolsMenu onNavigate={closeSidebar} />
             <Magnetic strength={0.2} max={6}>
               <Link className="button button-primary top-create" href="/create" onClick={closeSidebar}>
                 <Icon name="i-create" />

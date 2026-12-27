@@ -42,7 +42,16 @@ export type IconName =
   | "i-copy"
   | "i-trash"
   | "i-chevron-up"
-  | "i-chevron-down";
+  | "i-chevron-down"
+  | "i-image"
+  | "i-tools"
+  | "i-vector"
+  | "i-upscale"
+  | "i-restore"
+  | "i-palette"
+  | "i-smile"
+  | "i-badge"
+  | "i-collage";
 
 export default function Icon({ name }: { name: IconName }) {
   return (
