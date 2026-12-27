@@ -440,6 +440,9 @@ export default function EditingStudio({ editVersion, onLeave }: EditingStudioPro
   const linkedPath = paramSource ? new URL(paramSource.url, "http://stickerlab.local").pathname : null;
   const savableMatch = !uploadedSource && linkedPath ? SAVABLE_STICKER.exec(linkedPath) : null;
   const hasEdits = history.past.length > 0 || settings.overlays.length > 0;
+  /** The edits as they were at the last Save; Back only warns about changes made after it. */
+  const [savedSettings, setSavedSettings] = useState<EditSettings | null>(null);
+  const hasUnsavedEdits = hasEdits && settings !== savedSettings;
 
   // The sticker after background removal. During a brush stroke the live mask is shown.
   const sticker = useMemo<StickerSource | null>(() => {
@@ -1942,11 +1945,11 @@ export default function EditingStudio({ editVersion, onLeave }: EditingStudioPro
 
   const goBack = () => {
     if (saving) return;
-    if (hasEdits && !window.confirm("Leave without saving? Your edits will be lost.")) return;
+    if (hasUnsavedEdits && !window.confirm("Leave without saving? Your edits will be lost.")) return;
     leaveEditor();
   };
 
-  /** Replaces the generated sticker with the edited one, then returns to the stickers. */
+  /** Replaces the generated sticker with the edited one. The user stays in the editor. */
   const saveSticker = async () => {
     if (!sticker || !savableMatch || !linkedPath || saving) return;
     setSaving(true);
@@ -1964,11 +1967,12 @@ export default function EditingStudio({ editVersion, onLeave }: EditingStudioPro
         throw new Error(message);
       }
       markStickerSaved(linkedPath);
+      setSavedSettings(settings);
       showToast("Sticker saved.");
-      leaveEditor();
     } catch {
-      setSaving(false);
       showToast(message);
+    } finally {
+      setSaving(false);
     }
   };
 

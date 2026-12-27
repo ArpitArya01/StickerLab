@@ -265,7 +265,8 @@ img { max-width: 100%; }
 .editor-controls select { padding: 5px 8px; border: 1px solid #ddd7e3; border-radius: 7px; background: #fff; }
 .editor-controls input { width: 100px; accent-color: var(--purple); }
 .editor-controls b { color: var(--ink); }
-.sticker-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px; }
+/* 70% of the full width, so each sticker card is 30% smaller. Phones use the full width. */
+.sticker-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px; max-width: 70%; margin-inline: auto; }
 .sticker-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: #fff; transition: border-color .18s; }
 .sticker-card.is-complete:hover { border-color: #cfc3eb; }
 .sticker-card.is-failed { border-color: #efc2b6; }
@@ -597,7 +598,7 @@ body.editor-fullscreen .ed-kicker { margin-bottom: 10px; }
   .results-toolbar { align-items: flex-start; }
   .results-toolbar h2 { font-size: 22px; }
   .download-actions { flex-wrap: wrap; justify-content: flex-end; }
-  .sticker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+  .sticker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; max-width: none; }
   .sticker-info { padding: 11px; }
   .plan-summary, .plan-list { grid-template-columns: 1fr; }
 }
@@ -678,7 +679,7 @@ body.editor-fullscreen .ed-kicker { margin-bottom: 10px; }
 .ed-font-item:hover { background: #f6f3fb; }
 .ed-font-item.on { background: var(--purple-soft); color: var(--purple); }
 .ed-font-current { display: flex; align-items: center; min-height: 40px; font-size: 16px; }
-.sticker-grid.single { grid-template-columns: minmax(0, 320px); }
+.sticker-grid.single { grid-template-columns: minmax(0, 320px); max-width: none; margin-inline: 0; }
 .creation-tab:disabled { opacity: .55; cursor: not-allowed; }
 
 /* A finished sticker settles in as it arrives: state indication, seen once per sticker. */
