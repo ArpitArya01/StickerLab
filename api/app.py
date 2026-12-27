@@ -20,6 +20,7 @@ from services.fal_service import fal_is_configured
 from services.tool_images import ToolInputError, load_tool_image
 from services.tool_jobs import TOOL_JOBS, cleanup_old_tool_jobs, create_tool_job, run_tool_job
 from services.tools import ToolRequest, get_tool
+from services.tools.remove_object import prepare_mask
 from services.zip_service import create_sticker_zip
 from services.wastickers_service import create_wastickers_pack, PACK_FILENAME
 from services.reference_service import normalize_reference_photo
@@ -392,7 +393,7 @@ def _first_validation_error(exc: ValidationError) -> str:
 
 @app.post("/api/tools/{tool_id}", response_model=ToolStartResponse, status_code=202)
 async def start_tool(tool_id: str, request: Request, background_tasks: BackgroundTasks):
-    """Start a photo tool. Multipart form: `images` (0 to 10 files), `options` (JSON text)."""
+    """Start a photo tool. Multipart form: `images` (0 to 10 files), `mask` (Object Remover only), `options` (JSON text)."""
     spec = get_tool(tool_id)
     if spec is None:
         raise HTTPException(status_code=404, detail="This tool was not found.")
@@ -404,6 +405,8 @@ async def start_tool(tool_id: str, request: Request, background_tasks: Backgroun
     try:
         uploads = [item for item in form.getlist("images") if isinstance(item, StarletteUploadFile)]
         if not spec.min_images <= len(uploads) <= spec.max_images:
+            if spec.max_images == 0:
+                raise HTTPException(status_code=422, detail="This tool doesn't use photos.")
             if spec.min_images == spec.max_images:
                 noun = "photo" if spec.min_images == 1 else "photos"
                 raise HTTPException(status_code=422, detail=f"This tool needs exactly {spec.min_images} {noun}.")
@@ -431,7 +434,18 @@ async def start_tool(tool_id: str, request: Request, background_tasks: Backgroun
                 prefix = f"Photo {index}: " if len(uploads) > 1 else ""
                 raise HTTPException(status_code=422, detail=prefix + str(exc)) from exc
 
-        tool_request = ToolRequest(images=images, options=options, settings=settings)
+        mask = None
+        if spec.needs_mask:
+            mask_upload = form.get("mask")
+            mask_data = await mask_upload.read(max_bytes + 1) if isinstance(mask_upload, StarletteUploadFile) else b""
+            if len(mask_data) > max_bytes:
+                raise HTTPException(status_code=422, detail=f"The mask must be {settings.max_tool_upload_mb} MB or smaller.")
+            try:
+                mask = prepare_mask(mask_data, images[0].size)
+            except ToolInputError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        tool_request = ToolRequest(images=images, options=options, settings=settings, mask=mask)
         if spec.validate:
             try:
                 spec.validate(tool_request)

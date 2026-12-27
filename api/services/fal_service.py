@@ -89,3 +89,70 @@ async def generate_image_bytes_fal(prompt: str, settings: Settings, reference_im
             f"fal.ai request failed: {message}",
             user_message="fal.ai could not generate this image. Check FAL_KEY, your fal balance and usage limits, then retry.",
         ) from exc
+
+
+# ---------- Photo tools ----------
+
+MAX_RESULT_BYTES = 150 * 1024 * 1024
+TOOL_FAILED = "fal.ai could not process this photo. Check FAL_KEY, your fal balance and usage limits, then retry."
+TOOL_REFUSED = "The image service refused this photo because of its content rules. Try a different photo."
+TOOL_TIMEOUT = "The image service took too long. Please try again."
+_CONTENT_WORDS = ("content_policy", "content policy", "nsfw", "safety", "moderation", "inappropriate")
+
+
+def _result_urls(payload: dict) -> list[str]:
+    """Some models answer {"image": {...}}, others {"images": [...]}."""
+    items = payload.get("images")
+    if not isinstance(items, list):
+        items = [payload.get("image")]
+    return [item["url"] for item in items if isinstance(item, dict) and isinstance(item.get("url"), str) and item["url"]]
+
+
+async def _download(client: httpx.AsyncClient, url: str) -> bytes:
+    async with client.stream("GET", url) as response:
+        response.raise_for_status()
+        data = bytearray()
+        async for chunk in response.aiter_bytes():
+            data.extend(chunk)
+            if len(data) > MAX_RESULT_BYTES:
+                raise RuntimeError("fal result is larger than 150 MB.")
+    if not data:
+        raise RuntimeError("fal returned an empty image.")
+    return bytes(data)
+
+
+async def call_fal_model(model: str, payload: dict, settings: Settings) -> list[bytes]:
+    """Runs one fal.ai model and downloads every picture it returns.
+
+    Failures become IntegrationError with a message that is safe to show. The key is only
+    ever sent in the Authorization header, never logged or put in a message.
+    """
+    key = settings.fal_key.strip()
+    if not key:
+        raise IntegrationError("FAL_KEY is missing.", user_message="Missing server configuration: FAL_KEY. Set FAL_KEY in the server environment.")
+    timeout = httpx.Timeout(settings.fal_tool_timeout_seconds, connect=15.0)
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            response = await client.post(
+                f"{FAL_RUN_BASE_URL}/{model}",
+                headers={"Authorization": f"Key {key}", "Content-Type": "application/json"},
+                json=payload,
+            )
+            if response.status_code >= 400:
+                detail = _error_detail(response)
+                if any(word in detail.lower() for word in _CONTENT_WORDS):
+                    raise IntegrationError(f"fal refused {model}: {detail}", user_message=TOOL_REFUSED)
+                raise RuntimeError(f"fal returned {response.status_code}: {detail}")
+            urls = _result_urls(response.json())
+            if not urls:
+                raise RuntimeError("fal returned no image URL.")
+            return [await _download(client, url) for url in urls]
+    except IntegrationError:
+        raise
+    except httpx.TimeoutException as exc:
+        logger.warning("fal %s timed out after %ss", model, settings.fal_tool_timeout_seconds)
+        raise IntegrationError(f"fal {model} timed out.", user_message=TOOL_TIMEOUT) from exc
+    except Exception as exc:
+        message = str(exc)[:400] or type(exc).__name__
+        logger.warning("fal %s failed (%s): %s", model, type(exc).__name__, message)
+        raise IntegrationError(f"fal {model} failed: {message}", user_message=TOOL_FAILED) from exc

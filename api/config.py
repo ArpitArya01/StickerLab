@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     outputs_dir: str = "outputs"
 
     # Photo tools (/api/tools/...).
+    fal_enhance_model: str = "fal-ai/clarity-upscaler"
+    fal_upscale_model: str = "fal-ai/seedvr/upscale/image"
+    fal_restore_model: str = "fal-ai/image-editing/photo-restoration"
+    fal_colorize_model: str = "fal-ai/ddcolor"
+    fal_erase_model: str = "fal-ai/bria/eraser"
+    # Cartoon and Collage use fal_edit_model; Logo Maker uses fal_image_model.
     fal_tool_timeout_seconds: float = 300.0
     tool_output_ttl_hours: float = 6.0  # server copies of tool results are deleted after this
     max_tool_upload_mb: int = 8

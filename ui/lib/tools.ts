@@ -21,6 +21,8 @@ export type Tool = {
   section: string;
   /** False while the tool is still being built: its page says "coming soon". */
   ready: boolean;
+  /** A tip shown under the options. */
+  note?: string;
 };
 
 export const TOOLS: Tool[] = [
@@ -37,7 +39,7 @@ export const TOOLS: Tool[] = [
     maxSide: 1536,
     runLabel: "Enhance",
     section: "Enhanced",
-    ready: false,
+    ready: true,
   },
   {
     slug: "upscale",
@@ -52,7 +54,7 @@ export const TOOLS: Tool[] = [
     maxSide: 4096,
     runLabel: "Upscale",
     section: "Upscaled",
-    ready: false,
+    ready: true,
   },
   {
     slug: "restore",
@@ -67,7 +69,7 @@ export const TOOLS: Tool[] = [
     maxSide: 2048,
     runLabel: "Restore",
     section: "Restored",
-    ready: false,
+    ready: true,
   },
   {
     slug: "colorize",
@@ -82,7 +84,7 @@ export const TOOLS: Tool[] = [
     maxSide: 2048,
     runLabel: "Colorize",
     section: "Colorized",
-    ready: false,
+    ready: true,
   },
   {
     slug: "remove-object",
@@ -97,7 +99,7 @@ export const TOOLS: Tool[] = [
     maxSide: 2048,
     runLabel: "Remove",
     section: "Objects removed",
-    ready: false,
+    ready: true,
   },
   {
     slug: "cartoon",
@@ -112,7 +114,7 @@ export const TOOLS: Tool[] = [
     maxSide: 2048,
     runLabel: "Cartoonify",
     section: "Cartoons",
-    ready: false,
+    ready: true,
   },
   {
     slug: "logo",
@@ -127,7 +129,8 @@ export const TOOLS: Tool[] = [
     maxSide: 0,
     runLabel: "Make logos",
     section: "Logos",
-    ready: false,
+    ready: true,
+    note: "AI can misspell names. Pick the best one or try again.",
   },
   {
     slug: "collage",
@@ -142,7 +145,7 @@ export const TOOLS: Tool[] = [
     maxSide: 1536,
     runLabel: "Make collage",
     section: "Collages",
-    ready: false,
+    ready: true,
   },
   {
     slug: "vectorize",
@@ -158,6 +161,7 @@ export const TOOLS: Tool[] = [
     runLabel: "Vectorize",
     section: "Vectors",
     ready: true,
+    note: "Works best on stickers, logos and cartoons. Photos turn into big files with many shapes.",
   },
 ];
 

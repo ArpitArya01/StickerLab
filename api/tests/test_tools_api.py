@@ -210,3 +210,71 @@ def test_tool_folder_rejects_non_uuid_ids(isolated_outputs):
         with pytest.raises(ValueError):
             ensure_tool_job_dir(isolated_outputs, bad)
     assert ensure_tool_job_dir(isolated_outputs, str(uuid.uuid4())).parent == Path(isolated_outputs).resolve() / "tools"
+
+
+def _fake_fal(monkeypatch, pictures=1):
+    calls = []
+
+    async def fake(model, payload, settings):
+        calls.append((model, payload))
+        return [_png((8, 8)) for _ in range(pictures)]
+
+    from services import fal_service
+    monkeypatch.setattr(fal_service, "call_fal_model", fake)
+    monkeypatch.setenv("FAL_KEY", "test-key")
+    get_settings.cache_clear()
+    return calls
+
+
+def test_logo_runs_without_photos_and_saves_four(monkeypatch):
+    calls = _fake_fal(monkeypatch, pictures=4)
+    response = client.post("/api/tools/logo", data={"options": json.dumps({"name": "Sunny Bakery", "style": "playful"})})
+    assert response.status_code == 202
+    status = client.get(f"/api/tools/jobs/{response.json()['job_id']}").json()
+    assert status["status"] == "completed"
+    assert status["message"] == "Your 4 pictures are ready."
+    assert [o["mime"] for o in status["outputs"]] == ["image/png"] * 4
+    assert calls[0][0] == "fal-ai/bytedance/seedream/v4.5/text-to-image"
+    assert _post(tool="logo", options={"name": "Sunny"}).json()["detail"] == "This tool doesn't use photos."
+    assert client.post("/api/tools/logo", data={"options": "{}"}).status_code == 422
+
+
+def test_remove_object_needs_a_painted_mask(monkeypatch):
+    calls = _fake_fal(monkeypatch)
+    photo = ("images", ("p.png", _png(), "image/png"))
+    assert client.post("/api/tools/remove-object", files=[photo]).json()["detail"] == "Paint over the thing you want to remove."
+    blank = BytesIO()
+    Image.new("L", (40, 30), 0).save(blank, format="PNG")
+    response = client.post("/api/tools/remove-object", files=[photo, ("mask", ("m.png", blank.getvalue(), "image/png"))])
+    assert response.json()["detail"] == "Paint over the thing you want to remove."
+    painted = BytesIO()
+    Image.new("L", (20, 15), 255).save(painted, format="PNG")
+    response = client.post("/api/tools/remove-object", files=[photo, ("mask", ("m.png", painted.getvalue(), "image/png"))])
+    assert response.status_code == 202
+    assert client.get(f"/api/tools/jobs/{response.json()['job_id']}").json()["status"] == "completed"
+    assert calls[0][1]["mask_url"].startswith("data:image/png;base64,")
+
+
+def test_upscale_accepts_the_largest_photo(monkeypatch):
+    # The server shrinks photos to 4096 px, so 8K (7680 px) and 2x (8192 px) still fit.
+    _fake_fal(monkeypatch)
+    big = BytesIO()
+    Image.new("RGB", (4096, 2048)).save(big, format="JPEG")
+    response = client.post("/api/tools/upscale", files=[("images", ("b.jpg", big.getvalue(), "image/jpeg"))], data={"options": json.dumps({"size": "8k"})})
+    assert response.status_code == 202
+    response = client.post("/api/tools/upscale", files=[("images", ("b.jpg", big.getvalue(), "image/jpeg"))], data={"options": json.dumps({"size": "2x"})})
+    assert response.status_code == 202
+
+
+def test_collage_photo_count(monkeypatch):
+    _fake_fal(monkeypatch)
+    options = {"prompt": "birthday collage"}
+    assert _post(tool="collage", images=1, options=options).json()["detail"] == "Add between 2 and 10 photos."
+    assert _post(tool="collage", images=11, options=options).status_code in (400, 422)
+    assert _post(tool="collage", images=3, options=options).status_code == 202
+
+
+def test_every_ai_tool_answers_503_without_a_key():
+    for slug in ("enhance", "upscale", "restore", "colorize", "remove-object", "cartoon", "logo", "collage"):
+        response = client.post(f"/api/tools/{slug}")
+        assert response.status_code == 503, slug

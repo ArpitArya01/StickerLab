@@ -8,7 +8,7 @@ import Icon from "../Icon";
 import { useToast } from "../ToastProvider";
 import { ACCEPTED_TYPES, MAX_UPLOAD_MB } from "@/lib/image-prep";
 
-export type Photo = { id: string; file: File; url: string };
+export type Photo = { id: string; file: File; url: string; width?: number; height?: number };
 
 type Props = {
   photos: Photo[];

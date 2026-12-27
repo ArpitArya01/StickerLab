@@ -26,9 +26,10 @@ const wait = (ms: number, signal: AbortSignal) =>
     }, { once: true });
   });
 
-export async function startToolJob(slug: string, files: File[], options: Record<string, unknown>, signal: AbortSignal) {
+export async function startToolJob(slug: string, files: File[], options: Record<string, unknown>, signal: AbortSignal, mask?: Blob) {
   const form = new FormData();
   files.forEach((file) => form.append("images", file, file.name));
+  if (mask) form.append("mask", mask, "mask.png");
   form.append("options", JSON.stringify(options));
   const response = await fetch(`/api/tools/${encodeURIComponent(slug)}`, { method: "POST", body: form, signal });
   if (!response.ok) throw new Error(await responseError(response, "Could not start this tool. Please try again."));
@@ -73,16 +74,16 @@ export function useToolRun(tool: Tool) {
 
   useEffect(() => stop, [stop]);
 
-  const run = useCallback(async (photos: File[], options: Record<string, unknown>) => {
+  const run = useCallback(async (photos: File[], options: Record<string, unknown>, mask?: Blob) => {
     stop();
     const controller = new AbortController();
     controllerRef.current = controller;
     const { signal } = controller;
-    setState({ phase: "working", message: "Getting your photo ready…", startedAt: Date.now() });
+    setState({ phase: "working", message: photos.length ? "Getting your photo ready…" : "Sending your details…", startedAt: Date.now() });
     try {
       const prepared = await Promise.all(photos.map((photo) => preparePhoto(photo, tool.maxSide)));
       if (signal.aborted) return;
-      const started = await startToolJob(tool.slug, prepared.map((photo) => photo.file), options, signal);
+      const started = await startToolJob(tool.slug, prepared.map((photo) => photo.file), options, signal, mask);
       setState((current) => current.phase === "working" ? { ...current, message: started.message } : current);
       const job = await waitForToolJob(started.job_id, signal, (update) => {
         setState((current) => current.phase === "working" ? { ...current, message: update.message } : current);

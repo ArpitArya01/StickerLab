@@ -955,3 +955,32 @@ body.editor-fullscreen .ed-kicker { margin-bottom: 10px; }
 @media (prefers-reduced-motion: reduce) {
   .tools-menu-button .icon:last-child { transition: none; }
 }
+/* Tool option inputs */
+.tool-label { display: block; margin-bottom: 8px; color: #4c4656; font-size: 12px; font-weight: 700; }
+.tool-input { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #dcd7e3; border-radius: 10px; outline: none; background: #fff; color: var(--ink); font: inherit; font-size: 14px; }
+.tool-input.is-area { min-height: 104px; resize: vertical; line-height: 1.5; }
+.tool-input:focus { border-color: #8b6bde; box-shadow: 0 0 0 3px #6747d912; }
+.tool-input:disabled { background: #faf9fc; color: var(--muted); }
+.tool-count { text-align: right; font-variant-numeric: tabular-nums; }
+.tool-color { display: flex; align-items: center; gap: 10px; color: #4c4656; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tool-color input[type="color"] { width: 44px; height: 36px; padding: 2px; border: 1px solid #dcd7e3; border-radius: 9px; background: #fff; cursor: pointer; }
+.tool-size-line { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: #f6f3fb; color: #4c4656; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tool-size-line.is-warning { background: #fff0ed; color: #a44735; }
+.tool-note { margin: -8px 0 0; padding: 10px 12px; border-radius: 10px; background: #fff8e1; color: #7a5a12; font-size: 12px; line-height: 1.5; }
+.tool-result-working small { color: var(--muted); font-size: 12px; }
+
+/* Mask painter (Object Remover) */
+.mask-stage { position: relative; display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fbfafd; user-select: none; }
+.mask-stage img, .mask-stage canvas { grid-area: 1 / 1; width: 100%; height: auto; display: block; }
+.mask-stage canvas { opacity: .5; cursor: none; touch-action: none; }
+.mask-stage canvas.is-disabled { cursor: not-allowed; }
+.mask-cursor { position: absolute; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #26212f99; pointer-events: none; transform: translate(-50%, -50%); }
+.mask-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; }
+.mask-tools .text-link .icon { width: 15px; height: 15px; margin-right: 4px; }
+.mask-brush { display: flex; align-items: center; gap: 8px; color: #4c4656; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mask-brush input { width: 120px; accent-color: var(--purple); }
+.mask-brush b { min-width: 48px; color: var(--ink); font-weight: 600; }
+@media (pointer: coarse) {
+  .mask-stage canvas { cursor: default; }
+  .mask-cursor { display: none; }
+}
