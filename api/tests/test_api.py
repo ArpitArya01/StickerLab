@@ -137,3 +137,50 @@ def test_download_sticker_10_is_404_on_new_nine_sticker_job(tmp_path):
     finally:
         app_module.JOBS.pop(job_id, None)
 
+
+
+def _png_bytes(color):
+    from io import BytesIO
+    from PIL import Image
+    buffer = BytesIO()
+    Image.new("RGBA", (8, 8), color).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _outputs_with_sticker(tmp_path, monkeypatch):
+    monkeypatch.setenv("OUTPUTS_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    job_id = "12345678-1234-1234-1234-123456789abc"
+    sticker = tmp_path / job_id / "StickerLab_Sticker_01.png"
+    sticker.parent.mkdir()
+    sticker.write_bytes(_png_bytes((255, 0, 0, 255)))
+    return job_id, sticker
+
+
+def test_replace_sticker_overwrites_the_png(tmp_path, monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    job_id, sticker = _outputs_with_sticker(tmp_path, monkeypatch)
+    try:
+        response = client.put(f"/api/stickers/{job_id}/StickerLab_Sticker_01.png", content=_png_bytes((0, 0, 255, 128)))
+        assert response.status_code == 200
+        assert response.json()["image_url"].startswith(f"/outputs/{job_id}/StickerLab_Sticker_01.png?v=")
+        with Image.open(BytesIO(sticker.read_bytes())) as saved:
+            assert saved.convert("RGBA").getpixel((0, 0)) == (0, 0, 255, 128)
+        assert sorted(path.name for path in sticker.parent.iterdir()) == ["StickerLab_Sticker_01.png"]
+    finally:
+        get_settings.cache_clear()
+
+
+def test_replace_sticker_rejects_bad_input(tmp_path, monkeypatch):
+    job_id, sticker = _outputs_with_sticker(tmp_path, monkeypatch)
+    original = sticker.read_bytes()
+    try:
+        assert client.put(f"/api/stickers/{job_id}/StickerLab_Sticker_01.png", content=b"not an image").status_code == 422
+        assert client.put(f"/api/stickers/{job_id}/StickerLab_Sticker_02.png", content=_png_bytes((0, 0, 0, 255))).status_code == 404
+        assert client.put(f"/api/stickers/{job_id}/reference_temp.jpg", content=_png_bytes((0, 0, 0, 255))).status_code == 404
+        assert client.put("/api/stickers/not-a-job/StickerLab_Sticker_01.png", content=_png_bytes((0, 0, 0, 255))).status_code == 404
+        assert sticker.read_bytes() == original
+        assert sorted(path.name for path in sticker.parent.iterdir()) == ["StickerLab_Sticker_01.png"]
+    finally:
+        get_settings.cache_clear()

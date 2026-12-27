@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChangeEvent, DragEvent, PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon, { IconName } from "./Icon";
 import { useToast } from "./ToastProvider";
 import ColorWheel from "./ColorWheel";
 import LayersPanel, { type LayerListItem } from "./LayersPanel";
+import { cacheBusted, responseError } from "@/lib/api";
 import { fontOptions } from "@/lib/fonts";
+import { readGallery } from "@/lib/gallery";
+import { markStickerSaved } from "@/lib/sticker-edits";
 import { AiProgress, describeAiStage, removeBackgroundWithAi as runAiBackgroundRemoval } from "@/lib/background-ai";
 import {
   applyLasso,
@@ -213,6 +216,27 @@ function safeSourceFromParam(value: string | null): ImageSource | null {
   }
 }
 
+/** A generated sticker that Save can overwrite on the server: /outputs/<job id>/StickerLab_Sticker_NN.png */
+const SAVABLE_STICKER = /^\/outputs\/([0-9a-fA-F-]{32,36})\/(StickerLab_Sticker_\d{2}\.png)$/;
+
+/** Where Back and Save return to: the page that opened the editor, else the sticker's pack. */
+function returnPath(from: string | null, stickerPath: string | null) {
+  const safeFrom = from && from.startsWith("/") && !from.startsWith("//") && !from.startsWith("/editing") ? from : null;
+  // The Creation Studio keeps its results only in page state. If this tab opened the
+  // editor directly (a refresh or a new tab), that state is gone, so use the gallery.
+  const openedHere = (() => {
+    const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    try {
+      return entry ? new URL(entry.name).pathname === "/editing" : false;
+    } catch {
+      return false;
+    }
+  })();
+  if (safeFrom && !(openedHere && safeFrom.startsWith("/create"))) return safeFrom;
+  const pack = stickerPath ? readGallery().find((item) => item.stickers.some((s) => s.image_url.split("?")[0] === stickerPath)) : null;
+  return pack ? `/gallery?pack=${encodeURIComponent(pack.id)}` : "/gallery";
+}
+
 function Toggle({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (value: boolean) => void }) {
   return (
     <div className="ed-row">
@@ -314,8 +338,16 @@ function ShapeIcon({ shape }: { shape: ShapeKind }) {
   );
 }
 
-export default function EditingStudio() {
+type EditingStudioProps = {
+  /** When this sticker was last saved, so the editor loads the new PNG instead of a cached one. */
+  editVersion?: number;
+  /** Called when the user leaves with Back or Save, so the next visit starts fresh. */
+  onLeave?: () => void;
+};
+
+export default function EditingStudio({ editVersion, onLeave }: EditingStudioProps) {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const { showToast } = useToast();
 
   const [uploadedSource, setUploadedSource] = useState<ImageSource | null>(null);
@@ -351,6 +383,7 @@ export default function EditingStudio() {
   const [keepProportions, setKeepProportions] = useState(true);
   const [dragOver, setDragOver] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [working, setWorking] = useState(false);
   const [aiProgress, setAiProgress] = useState<AiProgress | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -392,13 +425,21 @@ export default function EditingStudio() {
   // A generated sticker can be passed as ?src=/outputs/...; an upload replaces it.
   // Removing the image dismisses that link so it doesn't load again.
   const srcParam = searchParams.get("src");
-  const paramSource = useMemo(
-    () => (srcParam && srcParam === dismissedSrc ? null : safeSourceFromParam(srcParam)),
-    [srcParam, dismissedSrc],
-  );
+  // The version only changes before the image has loaded (the first render after a page
+  // load), so saving never reloads the image under the user's edits.
+  const [loadedVersion, setLoadedVersion] = useState(editVersion);
+  if (!image && editVersion !== loadedVersion) setLoadedVersion(editVersion);
+  const paramSource = useMemo(() => {
+    const found = srcParam && srcParam === dismissedSrc ? null : safeSourceFromParam(srcParam);
+    return found && loadedVersion ? { ...found, url: cacheBusted(found.url, loadedVersion) } : found;
+  }, [srcParam, dismissedSrc, loadedVersion]);
   const source = uploadedSource ?? paramSource;
   const paramError =
     srcParam && srcParam !== dismissedSrc && !paramSource && !uploadedSource ? "That sticker link is not valid. Upload a sticker instead." : null;
+  // The generated sticker that Save replaces. An uploaded image can only be exported.
+  const linkedPath = paramSource ? new URL(paramSource.url, "http://stickerlab.local").pathname : null;
+  const savableMatch = !uploadedSource && linkedPath ? SAVABLE_STICKER.exec(linkedPath) : null;
+  const hasEdits = history.past.length > 0 || settings.overlays.length > 0;
 
   // The sticker after background removal. During a brush stroke the live mask is shown.
   const sticker = useMemo<StickerSource | null>(() => {
@@ -1044,7 +1085,6 @@ export default function EditingStudio() {
   /** Removes the image and every edit, back to the empty "Drop a sticker here" canvas. */
   const removeImage = () => {
     if (working) return;
-    const hasEdits = history.past.length > 0 || settings.overlays.length > 0;
     if (hasEdits && !window.confirm("Remove this image? Your edits to it will be lost.")) return;
     interactionRef.current = null;
     setUploadedSource(null);
@@ -1859,35 +1899,76 @@ export default function EditingStudio() {
     if (selected?.kind === "text") requestAnimationFrame(() => textInputRef.current?.select());
   };
 
-  const exportSticker = () => {
+  /** Draws the finished sticker, exactly as Export would save it. */
+  const renderStickerBlob = () =>
+    new Promise<Blob>((resolve, reject) => {
+      const canvas = sticker ? renderExport(sticker, settings, overlayArt) : null;
+      if (!canvas) {
+        reject(new Error("Canvas unavailable"));
+        return;
+      }
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Empty image"))), "image/png");
+    });
+
+  const exportSticker = async () => {
     if (!sticker) {
       showToast("Add a sticker before exporting.");
       return;
     }
     setExporting(true);
     try {
-      const canvas = renderExport(sticker, settings, overlayArt);
-      if (!canvas) throw new Error("Canvas unavailable");
-      canvas.toBlob((blob) => {
-        setExporting(false);
-        if (!blob) {
-          showToast("Could not export this sticker. Please try again.");
-          return;
-        }
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        const baseName = (source?.name || "sticker").replace(/\.[^.]+$/, "");
-        link.href = url;
-        link.download = `StickerLab_${baseName}_edited.png`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast("Sticker exported as PNG.");
-      }, "image/png");
+      const blob = await renderStickerBlob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const baseName = (source?.name || "sticker").replace(/\.[^.]+$/, "");
+      link.href = url;
+      link.download = `StickerLab_${baseName}_edited.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("Sticker exported as PNG.");
     } catch {
-      setExporting(false);
       showToast("Could not export this sticker. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const leaveEditor = () => {
+    onLeave?.();
+    router.push(returnPath(searchParams.get("from"), linkedPath));
+  };
+
+  const goBack = () => {
+    if (saving) return;
+    if (hasEdits && !window.confirm("Leave without saving? Your edits will be lost.")) return;
+    leaveEditor();
+  };
+
+  /** Replaces the generated sticker with the edited one, then returns to the stickers. */
+  const saveSticker = async () => {
+    if (!sticker || !savableMatch || !linkedPath || saving) return;
+    setSaving(true);
+    let message = "Could not save this sticker. Please try again.";
+    try {
+      const blob = await renderStickerBlob();
+      const [, jobId, fileName] = savableMatch;
+      const response = await fetch(`/api/stickers/${encodeURIComponent(jobId)}/${encodeURIComponent(fileName)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "image/png" },
+        body: blob,
+      });
+      if (!response.ok) {
+        message = await responseError(response, message);
+        throw new Error(message);
+      }
+      markStickerSaved(linkedPath);
+      showToast("Sticker saved.");
+      leaveEditor();
+    } catch {
+      setSaving(false);
+      showToast(message);
     }
   };
 
@@ -1985,9 +2066,19 @@ export default function EditingStudio() {
       <div className="ed-layout">
         {/* Left: intro + tools */}
         <aside className="ed-card ed-tools">
+          {(paramSource || searchParams.get("from")) && (
+            <button type="button" className="back-link ed-back" disabled={saving} onClick={goBack}>
+              <Icon name="i-back" />
+              Back to stickers
+            </button>
+          )}
           <p className="ed-kicker"><Icon name="i-sparkle" /> Editing Studio</p>
           <h1>Edit your sticker</h1>
-          <p className="ed-intro">Add text, shapes, borders and effects, then export a PNG.</p>
+          <p className="ed-intro">
+            {savableMatch
+              ? "Add text, shapes, borders and effects, then save to replace this sticker."
+              : "Add text, shapes, borders and effects, then export a PNG."}
+          </p>
           <nav className="ed-tool-list" aria-label="Editing tools">
             {tools.map((tool) => (
               <button
@@ -2897,8 +2988,20 @@ export default function EditingStudio() {
           </div>
 
           <div className="ed-panel-footer">
-            <button type="button" className="button button-primary ed-export" disabled={!image || exporting} aria-busy={exporting} onClick={exportSticker}>
-              {exporting ? "Exporting…" : "Export sticker"}
+            {savableMatch && (
+              <button type="button" className="button button-primary ed-export" disabled={!image || saving || working} aria-busy={saving} onClick={() => void saveSticker()}>
+                {saving ? "Saving…" : "Save sticker"}
+                <Icon name="i-check" />
+              </button>
+            )}
+            <button
+              type="button"
+              className={`button ${savableMatch ? "button-secondary" : "button-primary"} ed-export`}
+              disabled={!image || exporting}
+              aria-busy={exporting}
+              onClick={() => void exportSticker()}
+            >
+              {exporting ? "Exporting…" : savableMatch ? "Download PNG" : "Export sticker"}
               <Icon name="i-download" />
             </button>
           </div>

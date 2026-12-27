@@ -13,6 +13,7 @@ export type IconName =
   | "i-upload"
   | "i-download"
   | "i-refresh"
+  | "i-check"
   | "i-close"
   | "i-folder"
   | "i-users"

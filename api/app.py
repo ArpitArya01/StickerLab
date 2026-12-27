@@ -2,6 +2,8 @@
 from pathlib import Path
 import asyncio
 import logging
+import os
+import re
 import uuid
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
@@ -291,6 +293,49 @@ async def regenerate_one_sticker(job_id: str, sticker_number: int):
     except Exception as exc:
         message = exc.user_message if isinstance(exc, IntegrationError) else "Could not regenerate this sticker. Please try again."
         raise HTTPException(status_code=502, detail=message) from exc
+
+
+STICKER_FILE_PATTERN = re.compile(r"StickerLab_Sticker_\d{2}\.png")
+MAX_EDITED_STICKER_BYTES = 20 * 1024 * 1024
+
+
+@app.put("/api/stickers/{job_id}/{filename}")
+async def replace_sticker(job_id: str, filename: str, request: Request):
+    """Replace a generated sticker PNG with the version saved from the Editing Studio.
+
+    The body is the raw PNG. Only an existing sticker file can be replaced, so this
+    works after a server restart too, when the job is no longer in memory.
+    """
+    if not STICKER_FILE_PATTERN.fullmatch(filename) or not re.fullmatch(r"[0-9a-fA-F-]{32,36}", job_id):
+        raise HTTPException(status_code=404, detail="Only a generated sticker can be replaced.")
+    root = Path(get_settings().outputs_dir)
+    if not root.is_absolute():
+        root = BASE_DIR / root
+    target = root.resolve() / job_id / filename
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="This sticker was not found. It may have been deleted.")
+
+    data = bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data) > MAX_EDITED_STICKER_BYTES:
+            raise HTTPException(status_code=413, detail="The edited sticker is larger than 20 MB.")
+    if not data:
+        raise HTTPException(status_code=422, detail="No image was sent.")
+
+    # Write a temporary file first, so a failed save never leaves a half-written sticker.
+    temp = target.with_name(f".{target.stem}.{uuid.uuid4().hex}.tmp")
+    try:
+        save_sticker_png(bytes(data), temp)
+        os.replace(temp, target)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="That file is not a valid image.") from exc
+    except OSError as exc:
+        logger.exception("Could not replace sticker %s/%s", job_id, filename)
+        raise HTTPException(status_code=500, detail="The sticker could not be saved. Please try again.") from exc
+    finally:
+        temp.unlink(missing_ok=True)
+    return {"success": True, "image_url": f"/outputs/{job_id}/{filename}?v={uuid.uuid4().hex}"}
 
 
 @app.get("/api/download-zip/{job_id}")

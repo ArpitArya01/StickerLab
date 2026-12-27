@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Icon from "./Icon";
 import { useToast } from "./ToastProvider";
 import { cacheBusted } from "@/lib/api";
+import { latestVersion, useStickerEdits } from "@/lib/sticker-edits";
 import {
   type GalleryPack,
   getGalleryServerSnapshot,
@@ -31,6 +32,7 @@ function stickerCount(pack: GalleryPack) {
 
 function Thumb({ pack, index, size }: { pack: GalleryPack; index: number; size: "small" | "large" }) {
   const sticker = pack.stickers[index];
+  const edits = useStickerEdits();
   const [missing, setMissing] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // A cached image can finish before React attaches onLoad.
@@ -42,7 +44,7 @@ function Thumb({ pack, index, size }: { pack: GalleryPack; index: number; size: 
     <span className={`sheet-cell${loaded ? " is-loaded" : " is-loading"}`}>
       <img
         ref={markIfComplete}
-        src={cacheBusted(sticker.image_url, pack.version)}
+        src={cacheBusted(sticker.image_url, latestVersion(edits, sticker.image_url, pack.version))}
         alt={size === "large" ? `Sticker ${sticker.number}: ${sticker.scene}` : ""}
         width={size === "large" ? 320 : 120}
         height={size === "large" ? 320 : 120}
@@ -60,6 +62,7 @@ export default function GalleryView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const edits = useStickerEdits();
   const packs = useSyncExternalStore(subscribeGallery, getGallerySnapshot, getGalleryServerSnapshot);
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
@@ -133,12 +136,12 @@ export default function GalleryView() {
                       <div className="pack-sticker-actions">
                         <a
                           className="tile-button"
-                          href={sticker.image_url}
+                          href={cacheBusted(sticker.image_url, latestVersion(edits, sticker.image_url, open.version))}
                           download={`StickerLab_Sticker_${String(sticker.number).padStart(2, "0")}.png`}
                         >
                           PNG
                         </a>
-                        <Link className="tile-button" href={`/editing?src=${encodeURIComponent(sticker.image_url)}`}>
+                        <Link className="tile-button" href={`/editing?src=${encodeURIComponent(sticker.image_url)}&from=${encodeURIComponent(`/gallery?pack=${open.id}`)}`}>
                           Edit
                         </Link>
                       </div>

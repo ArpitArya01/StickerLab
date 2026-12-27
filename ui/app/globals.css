@@ -447,7 +447,9 @@ img { max-width: 100%; }
 .ed-effect-thumb { width: 100%; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: #f4f1fb; }
 .ed-effect-thumb img { width: 100%; height: 100%; object-fit: contain; }
 .ed-effect-thumb i { font-size: 28px; font-style: normal; }
-.ed-panel-footer { padding: 14px 18px 18px; border-top: 1px solid var(--line); }
+.ed-panel-footer { display: grid; gap: 8px; padding: 14px 18px 18px; border-top: 1px solid var(--line); }
+.ed-back { margin: 0 0 14px; padding: 0 6px; border: 0; background: transparent; cursor: pointer; }
+.ed-back:disabled { opacity: .5; cursor: wait; }
 .ed-export { width: 100%; min-height: 46px; }
 .ed-export:disabled { cursor: not-allowed; }
 .ed-count { min-width: 20px; margin-left: auto; padding: 2px 6px; border-radius: 99px; background: #e6e0fb; color: var(--purple); font-size: 12px; font-weight: 800; text-align: center; }

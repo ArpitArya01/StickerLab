@@ -11,6 +11,7 @@ import { useToast } from "./ToastProvider";
 import { cacheBusted, responseError } from "@/lib/api";
 import { savePack } from "@/lib/gallery";
 import { readJobEvents } from "@/lib/job-events";
+import { latestVersion, useStickerEdits } from "@/lib/sticker-edits";
 import type { JobState, JobStatus, ReferenceMode, StickerPlan } from "@/lib/sticker-types";
 
 type GenerationStep = "plan" | "generate" | "cut" | "done";
@@ -79,6 +80,9 @@ export default function CreationStudio() {
   // The home page's "Ideas to try" cards open this page with ?prompt=... prefilled.
   const searchParams = useSearchParams();
   const [prompt, setPrompt] = useState(() => (searchParams.get("prompt") ?? "").slice(0, 3000));
+  // After Save or Back the editor returns here; this page keeps its results while hidden.
+  const editorReturn = encodeURIComponent(`/create${searchParams.size ? `?${searchParams.toString()}` : ""}`);
+  const stickerEdits = useStickerEdits();
   const [referenceFile, setReferenceFile] = useState<File | null>(null);
   const [referenceUrl, setReferenceUrl] = useState<string | null>(null);
   const [referenceMode, setReferenceMode] = useState<ReferenceMode>("same_character");
@@ -730,7 +734,7 @@ export default function CreationStudio() {
                     <article className="sticker-card is-complete" data-number={number} key={number}>
                       <div className="sticker-art">
                         <Image
-                          src={cacheBusted(preview.image_url, jobId || "")}
+                          src={cacheBusted(preview.image_url, latestVersion(stickerEdits, preview.image_url, jobId || ""))}
                           alt={`Sticker ${number}: ${preview.scene}`}
                           fill
                           unoptimized
@@ -752,7 +756,7 @@ export default function CreationStudio() {
                           </a>
                           <Link
                             className="tile-button"
-                            href={`/editing?src=${encodeURIComponent(preview.image_url)}`}
+                            href={`/editing?src=${encodeURIComponent(preview.image_url)}&from=${editorReturn}`}
                           >
                             Edit
                           </Link>
@@ -801,7 +805,7 @@ export default function CreationStudio() {
                 <Link
                   className="button button-primary"
                   id="editStickerButton"
-                  href={`/editing?src=${encodeURIComponent(previewByNumber.get(1)!.image_url)}`}
+                  href={`/editing?src=${encodeURIComponent(previewByNumber.get(1)!.image_url)}&from=${editorReturn}`}
                 >
                   <Icon name="i-sparkle" />Edit this sticker
                 </Link>
