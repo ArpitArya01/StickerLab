@@ -41,7 +41,7 @@ img { max-width: 100%; }
 /* Application shell */
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 50; width: var(--sidebar-width); padding: 26px 18px 20px; background: #fff; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
 .brand { display: flex; align-items: center; gap: 11px; padding: 0 10px; font: 700 22px "Space Grotesk", sans-serif; letter-spacing: -.7px; }
-.brand-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: var(--purple); color: #fff; font-size: 22px; }
+.brand-mark { display: block; width: 36px; height: 36px; flex: 0 0 auto; object-fit: contain; }
 .side-nav { display: flex; flex-direction: column; gap: 5px; margin-top: 38px; }
 .nav-item { width: 100%; min-height: 45px; display: flex; align-items: center; gap: 13px; padding: 11px 14px; border: 0; border-radius: 11px; background: transparent; color: #706a7b; font-size: 14px; font-weight: 500; text-align: left; transition: background .18s, color .18s; }
 .nav-item:hover { background: #f6f3fb; color: var(--purple); }

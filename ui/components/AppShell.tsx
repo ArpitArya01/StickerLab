@@ -74,7 +74,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <div className="app-shell">
       <aside className="sidebar" id="sidebar">
         <Link className="brand" href="/" aria-label="StickerLab home" onClick={closeSidebar}>
-          <span className="brand-mark">S</span>
+          {/* A small static PNG from /public; next/image would only add a resize hop. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="brand-mark" src="/logo.png" alt="" width={36} height={36} />
           <span>StickerLab</span>
         </Link>
         <nav className="side-nav" aria-label="Main navigation">
