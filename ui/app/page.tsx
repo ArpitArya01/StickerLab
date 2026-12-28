@@ -49,30 +49,26 @@ export default function Home() {
             <p className="eyebrow">YOUR CREATIVE SPACE</p>
             <h2 className="section-title" id="studioTitle">What will you make today?</h2>
           </div>
-          <div className="studio-grid">
-            <Link className="studio-card" href="/create">
-              <span className="studio-icon purple-icon"><Icon name="i-create" /></span>
-              <span className="studio-arrow"><Icon name="i-arrow" /></span>
-              <b>Creation Studio</b>
-              <p>Turn images or text into stickers.</p>
+          <div className="quick-grid">
+            <Link className="quick-card tone-purple" href="/create">
+              <span className="quick-icon"><Icon name="i-create" /></span>
+              <span className="quick-text"><b>Creation Studio</b><small>Turn images or text into stickers.</small></span>
+              <span className="quick-arrow"><Icon name="i-arrow" /></span>
             </Link>
-            <Link className="studio-card" href="/editing">
-              <span className="studio-icon pink-icon"><Icon name="i-edit" /></span>
-              <span className="studio-arrow"><Icon name="i-arrow" /></span>
-              <b>Editing Studio</b>
-              <p>Customize with powerful tools.</p>
+            <Link className="quick-card tone-pink" href="/editing">
+              <span className="quick-icon"><Icon name="i-edit" /></span>
+              <span className="quick-text"><b>Editing Studio</b><small>Customize with powerful tools.</small></span>
+              <span className="quick-arrow"><Icon name="i-arrow" /></span>
             </Link>
-            <Link className="studio-card" href="/gallery">
-              <span className="studio-icon green-icon"><Icon name="i-folder" /></span>
-              <span className="studio-arrow"><Icon name="i-arrow" /></span>
-              <b>User Gallery</b>
-              <p>Showcase your creations.</p>
+            <Link className="quick-card tone-green" href="/gallery">
+              <span className="quick-icon"><Icon name="i-folder" /></span>
+              <span className="quick-text"><b>User Gallery</b><small>Showcase your creations.</small></span>
+              <span className="quick-arrow"><Icon name="i-arrow" /></span>
             </Link>
-            <button className="studio-card is-soon" type="button" data-soon="The public gallery is coming soon.">
-              <span className="studio-icon orange-icon"><Icon name="i-users" /></span>
-              <span className="soon-tag studio-soon-tag">Soon</span>
-              <b>Public Gallery</b>
-              <p>Discover amazing stickers.</p>
+            <button className="quick-card tone-orange is-soon" type="button" data-soon="The public gallery is coming soon.">
+              <span className="quick-icon"><Icon name="i-users" /></span>
+              <span className="quick-text"><b>Public Gallery</b><small>Discover amazing stickers.</small></span>
+              <span className="soon-tag">Soon</span>
             </button>
           </div>
         </section>
