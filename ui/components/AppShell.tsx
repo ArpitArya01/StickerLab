@@ -82,7 +82,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <Link className="brand" href="/" aria-label="StickerLab home" onClick={closeSidebar}>
           {/* A small static PNG from /public; next/image would only add a resize hop. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="brand-mark" src="/logo.png" alt="" width={36} height={36} />
+          <img className="brand-mark" src="/logo.png" alt="" width={42} height={42} />
         </Link>
         <nav className="side-nav" aria-label="Main navigation">
           {navigationGroups.map((group, groupIndex) => (
