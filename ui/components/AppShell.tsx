@@ -10,17 +10,23 @@ import Magnetic from "./Magnetic";
 import Icon, { IconName } from "./Icon";
 import { useToast } from "./ToastProvider";
 
-const navigation: Array<
+type NavItem =
   | { label: string; href: string; icon: IconName }
-  | { label: string; icon: IconName; soon: string }
-> = [
-  { label: "Home", href: "/", icon: "i-home" },
-  { label: "Explore", icon: "i-compass", soon: "Explore is not available in this demo yet." },
-  { label: "Create", href: "/create", icon: "i-create" },
-  { label: "Edit", href: "/editing", icon: "i-edit" },
-  { label: "Tools", href: "/tools", icon: "i-tools" },
-  { label: "My Gallery", href: "/gallery", icon: "i-gallery" },
-  { label: "Favorites", icon: "i-heart", soon: "Favorites is not available in this demo yet." },
+  | { label: string; icon: IconName; soon: string };
+
+// The rail shows two groups with a divider between them: making things, then your saved work.
+const navigationGroups: NavItem[][] = [
+  [
+    { label: "Home", href: "/", icon: "i-home" },
+    { label: "Explore", icon: "i-compass", soon: "Explore is not available in this demo yet." },
+    { label: "Create", href: "/create", icon: "i-create" },
+    { label: "Edit", href: "/editing", icon: "i-edit" },
+    { label: "Tools", href: "/tools", icon: "i-tools" },
+  ],
+  [
+    { label: "Gallery", href: "/gallery", icon: "i-gallery" },
+    { label: "Favorites", icon: "i-heart", soon: "Favorites is not available in this demo yet." },
+  ],
 ];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
@@ -77,45 +83,44 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           {/* A small static PNG from /public; next/image would only add a resize hop. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="brand-mark" src="/logo.png" alt="" width={36} height={36} />
-          <span>StickerLab</span>
         </Link>
         <nav className="side-nav" aria-label="Main navigation">
-          {navigation.map((item) => {
-            if ("href" in item) {
-              // Tools stays highlighted on every tool page.
-              const active = item.href === "/tools" ? pathname.startsWith("/tools") : pathname === item.href;
-              return (
-                <Link
-                  className={`nav-item${active ? " active" : ""}`}
-                  href={item.href}
-                  key={item.label}
-                  aria-current={active ? "page" : undefined}
-                  onClick={closeSidebar}
-                >
-                  <Icon name={item.icon} />
-                  {item.label}
-                </Link>
-              );
-            }
-            return (
-              <button className="nav-item is-soon" type="button" data-soon={item.soon} key={item.label}>
-                <Icon name={item.icon} />
-                {item.label}
-                <span className="soon-tag">Soon</span>
-              </button>
-            );
-          })}
+          {navigationGroups.map((group, groupIndex) => (
+            <div className="side-nav-group" key={groupIndex}>
+              {group.map((item) => {
+                if ("href" in item) {
+                  // Tools stays highlighted on every tool page.
+                  const active = item.href === "/tools" ? pathname.startsWith("/tools") : pathname === item.href;
+                  return (
+                    <Link
+                      className={`nav-item${active ? " active" : ""}`}
+                      href={item.href}
+                      key={item.label}
+                      aria-current={active ? "page" : undefined}
+                      onClick={closeSidebar}
+                    >
+                      <span className="nav-icon"><Icon name={item.icon} /></span>
+                      <span className="nav-label">{item.label}</span>
+                    </Link>
+                  );
+                }
+                return (
+                  <button
+                    className="nav-item is-soon"
+                    type="button"
+                    data-soon={item.soon}
+                    key={item.label}
+                    title={`${item.label} is coming soon`}
+                  >
+                    <span className="nav-icon"><Icon name={item.icon} /></span>
+                    <span className="nav-label">{item.label}</span>
+                    <span className="sr-only">(coming soon)</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
-        <div className="sidebar-bottom">
-          <div className="pro-card">
-            <span className="pro-icon"><Icon name="i-crown" /></span>
-            <span><b>Pro plan</b><small>Coming soon</small></span>
-          </div>
-          <div className="user-mini">
-            <span className="avatar">SL</span>
-            <span><b>Local creator</b><small>Free workspace</small></span>
-          </div>
-        </div>
       </aside>
       <button
         className="sidebar-scrim"
