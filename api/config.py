@@ -42,12 +42,12 @@ class Settings(BaseSettings):
 
     # Request limits (see services/rate_limit.py). 0 turns a limit off.
     # Per visitor (IP address), per hour:
-    generation_limit_per_hour: int = 10  # new packs, single stickers, retries and regenerations
-    tool_limit_per_hour: int = 20  # photo tool runs
-    sticker_save_limit_per_hour: int = 120  # edited stickers saved from the Editing Studio
+    generation_limit_per_hour: int = 20  # new packs, single stickers, retries and regenerations
+    tool_limit_per_hour: int = 40  # photo tool runs
+    sticker_save_limit_per_hour: int = 240  # edited stickers saved from the Editing Studio
     # For the whole site, per day: every request that calls the paid image service.
     # This caps the worst-case bill even when someone keeps changing IP address.
-    paid_requests_per_day: int = 300
+    paid_requests_per_day: int = 600
 
 
 @lru_cache(maxsize=1)
