@@ -184,3 +184,48 @@ def test_replace_sticker_rejects_bad_input(tmp_path, monkeypatch):
         assert sorted(path.name for path in sticker.parent.iterdir()) == ["StickerLab_Sticker_01.png"]
     finally:
         get_settings.cache_clear()
+
+def test_replace_sticker_rejects_huge_picture(tmp_path, monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    job_id, sticker = _outputs_with_sticker(tmp_path, monkeypatch)
+    original = sticker.read_bytes()
+    buffer = BytesIO()
+    Image.new("1", (8000, 6000), 1).save(buffer, format="PNG")
+    try:
+        response = client.put(f"/api/stickers/{job_id}/StickerLab_Sticker_01.png", content=buffer.getvalue())
+        assert response.status_code == 422
+        assert sticker.read_bytes() == original
+    finally:
+        get_settings.cache_clear()
+
+
+def _generate_with_photo(monkeypatch, photo: bytes, **request_kwargs):
+    monkeypatch.setattr(app_module, "get_settings", lambda: Settings(fal_key="test-key", max_reference_upload_mb=1))
+
+    async def fake_run_generation_job(_job_id, _settings):
+        return None
+
+    monkeypatch.setattr(app_module, "run_generation_job", fake_run_generation_job)
+    return client.post(
+        "/api/generate",
+        data={"prompt": "A happy monkey", "reference_mode": "same_character"},
+        files={"reference_photo": ("photo.png", photo, "image/png")},
+        **request_kwargs,
+    )
+
+
+def test_generate_rejects_oversized_upload_before_reading_it(monkeypatch):
+    response = _generate_with_photo(monkeypatch, b"x" * (2 * 1024 * 1024))
+    assert response.status_code == 413
+    assert "1 MB" in response.json()["detail"]
+
+
+def test_generate_rejects_huge_reference_picture(monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    buffer = BytesIO()
+    Image.new("1", (8000, 6000), 1).save(buffer, format="PNG")
+    response = _generate_with_photo(monkeypatch, buffer.getvalue())
+    assert response.status_code == 422
+    assert "40 megapixels" in response.json()["detail"]

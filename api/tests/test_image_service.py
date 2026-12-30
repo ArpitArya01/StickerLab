@@ -1,7 +1,8 @@
 from io import BytesIO
 from PIL import Image
+import pytest
 
-from services.image_service import split_contact_sheet
+from services.image_service import save_sticker_png, split_contact_sheet
 
 
 def _sheet(size):
@@ -37,3 +38,11 @@ def test_split_contact_sheet_uneven_size_has_no_gaps(tmp_path):
             widths.append(image.size[0])
     assert sum(widths) == 400
     assert max(widths) - min(widths) <= 1
+
+def test_save_sticker_png_rejects_huge_picture(tmp_path):
+    buffer = BytesIO()
+    Image.new("1", (8000, 6000), 1).save(buffer, format="PNG")
+    destination = tmp_path / "StickerLab_Sticker_01.png"
+    with pytest.raises(ValueError):
+        save_sticker_png(buffer.getvalue(), destination)
+    assert not destination.exists()

@@ -62,6 +62,16 @@ def _get_job_or_404(job_id: str):
     return job
 
 
+def _reject_large_body(request: Request, max_bytes: int, message: str) -> None:
+    """Answer 413 when the declared body size is over max_bytes, before any of it is read."""
+    try:
+        declared = int(request.headers.get("content-length", "0"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid Content-Length header.") from None
+    if declared > max_bytes:
+        raise HTTPException(status_code=413, detail=message)
+
+
 def _preview_list(job) -> list[StickerPreview]:
     plan_items = {item.number: item for item in job.plan.stickers} if job.plan and not job.plan.clarification_required else {}
     previews = []
@@ -117,8 +127,12 @@ async def generate(request: Request, background_tasks: BackgroundTasks):
     """Accept JSON or multipart form data with an optional reference photo and user API key."""
     settings = get_settings()
     reference_upload, reference_mode, mode = None, "none", "pack"
+    max_reference_bytes = settings.max_reference_upload_mb * 1024 * 1024
     if "multipart/form-data" in request.headers.get("content-type", ""):
-        form = await request.form()
+        # Turn away an oversized upload before reading it. The extra 64 KB leaves room
+        # for the prompt and the form's own boundaries.
+        _reject_large_body(request, max_reference_bytes + 64 * 1024, f"The reference photo must be smaller than {settings.max_reference_upload_mb} MB.")
+        form = await request.form(max_files=1, max_fields=10)
         prompt = str(form.get("prompt", "")).strip()
         reference_mode = str(form.get("reference_mode", "none"))
         mode = str(form.get("mode", "pack"))
@@ -143,7 +157,9 @@ async def generate(request: Request, background_tasks: BackgroundTasks):
     job_dir = ensure_job_dir(settings.outputs_dir, job_id)
     reference_path = None
     if reference_upload:
-        data = await reference_upload.read()
+        # Read at most one byte past the limit, so a huge file never fills memory;
+        # normalize_reference_photo then rejects anything over the limit.
+        data = await reference_upload.read(max_reference_bytes + 1)
         try:
             reference_path = str(normalize_reference_photo(data, reference_upload.content_type or "", job_dir / "reference_temp.jpg", settings.max_reference_upload_mb, settings.reference_max_side).resolve())
         except ValueError as exc:

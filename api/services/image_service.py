@@ -5,6 +5,10 @@ from PIL import Image, UnidentifiedImageError
 
 from services.pack_layout import GRID_COLS, GRID_ROWS, PACK_SIZE
 
+# Largest picture save_sticker_png will decode. Generated stickers are about 2048x2048 at
+# most; the limit stops a small file that decodes to a huge picture from using up memory.
+MAX_STICKER_PIXELS = 40_000_000
+
 
 def split_contact_sheet(image_bytes: bytes, output_dir: str | Path, inset: int = 0) -> dict[int, Path]:
     """Split one provider image into PACK_SIZE equal cells, numbered row-major (1..PACK_SIZE).
@@ -56,10 +60,12 @@ def save_sticker_png(image_bytes: bytes, destination: str | Path) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
     try:
         with Image.open(BytesIO(image_bytes)) as image:
+            if image.width * image.height > MAX_STICKER_PIXELS:
+                raise ValueError("The image is too large to save as a sticker.")
             image.load()
             converted = image.convert("RGBA") if "A" in image.getbands() else image.convert("RGB")
             converted.save(destination, format="PNG", optimize=True)
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
         raise ValueError("The image provider returned data that Pillow could not decode.") from exc
     if not destination.is_file() or destination.stat().st_size == 0:
         raise OSError("Sticker image could not be saved.")
