@@ -24,6 +24,20 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Basic protection on every page and file:
+        // no other site may show StickerLab inside a frame (stops clickjacking),
+        // browsers must trust the declared file type, links to other sites don't
+        // carry the full page address, and the camera, microphone and location stay off.
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+      {
         // Model chunks are named after their SHA-256 hash, so they never change:
         // browsers can keep them for a year and skip the 160 MB download next time.
         source: "/models/imgly/:file([0-9a-f]{64})",

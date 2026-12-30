@@ -2,6 +2,15 @@
 import pytest
 
 from models.sticker_models import StickerPlan
+from services import rate_limit
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Each test starts with empty request counts, so tests don't use up each other's limits."""
+    rate_limit.reset_all()
+    yield
+    rate_limit.reset_all()
 
 
 def make_plan_data(scenes=None):

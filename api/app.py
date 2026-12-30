@@ -26,6 +26,7 @@ from services.wastickers_service import create_wastickers_pack, PACK_FILENAME
 from services.reference_service import normalize_reference_photo
 from services.image_provider import generate_image_bytes, generate_pack_image, missing_provider_settings, cloudflare_is_configured
 from services.image_service import save_sticker_png
+from services import rate_limit
 from services.prompt_builder import build_generation_prompt, build_single_sticker_prompt
 from utils.error_handler import IntegrationError
 from services.pack_layout import PACK_SIZE
@@ -153,6 +154,7 @@ async def generate(request: Request, background_tasks: BackgroundTasks):
     if reference_mode not in {"none", "same_character", "style_reference"}: raise HTTPException(status_code=422, detail="Choose Same Character or Style Reference for the photo mode.")
     if reference_upload and reference_mode == "none": reference_mode = "same_character"
     if not reference_upload: reference_mode = "none"
+    rate_limit.enforce(request, "generation", settings.generation_limit_per_hour, daily_budget=settings.paid_requests_per_day)
     job_id = str(uuid.uuid4())
     job_dir = ensure_job_dir(settings.outputs_dir, job_id)
     reference_path = None
@@ -174,7 +176,7 @@ async def generate(request: Request, background_tasks: BackgroundTasks):
 
 
 @app.post("/api/retry/{job_id}", response_model=GenerateResponse, status_code=202)
-async def retry_failed(job_id: str, background_tasks: BackgroundTasks):
+async def retry_failed(job_id: str, request: Request, background_tasks: BackgroundTasks):
     """Retry only failed images from a previously planned pack."""
     job = _get_job_or_404(job_id)
     if job.status in {"queued", "planning", "processing"}:
@@ -191,6 +193,7 @@ async def retry_failed(job_id: str, background_tasks: BackgroundTasks):
             status_code=503,
             detail="Missing server configuration: " + " and ".join(missing) + ". Set FAL_KEY in the server environment.",
         )
+    rate_limit.enforce(request, "generation", settings.generation_limit_per_hour, daily_budget=settings.paid_requests_per_day)
     job.status = "processing"
     job.current_step = "Retrying failed stickers"
     job.message = f"Retrying {len(job.failures)} failed sticker(s). Previously completed stickers are kept."
@@ -286,7 +289,7 @@ async def download_sticker(job_id: str, sticker_number: int):
 
 
 @app.post("/api/regenerate/{job_id}/{sticker_number}")
-async def regenerate_one_sticker(job_id: str, sticker_number: int):
+async def regenerate_one_sticker(job_id: str, sticker_number: int, request: Request):
     """Regenerate one selected sticker using text-only FLUX.1 Schnell."""
     job = _get_job_or_404(job_id)
     if sticker_number < 1 or sticker_number > job.total: raise HTTPException(status_code=404, detail=f"Sticker number must be from 1 to {job.total}.")
@@ -295,6 +298,7 @@ async def regenerate_one_sticker(job_id: str, sticker_number: int):
     item = next((entry for entry in job.plan.stickers if entry.number == sticker_number), None)
     if item is None: raise HTTPException(status_code=404, detail="Sticker plan entry was not found.")
     settings = get_settings()
+    rate_limit.enforce(request, "generation", settings.generation_limit_per_hour, daily_budget=settings.paid_requests_per_day)
     try:
         single = job.mode == "single"
         prompt = build_single_sticker_prompt(job.plan, "none", job.prompt) if single else build_generation_prompt(job.plan, item)
@@ -339,6 +343,7 @@ async def replace_sticker(job_id: str, filename: str, request: Request):
     target = root.resolve() / job_id / filename
     if not target.is_file():
         raise HTTPException(status_code=404, detail="This sticker was not found. It may have been deleted.")
+    rate_limit.enforce(request, "sticker-saves", get_settings().sticker_save_limit_per_hour)
 
     data = bytearray()
     async for chunk in request.stream():
@@ -416,6 +421,7 @@ async def start_tool(tool_id: str, request: Request, background_tasks: Backgroun
     settings = get_settings()
     if spec.needs_fal and not fal_is_configured(settings):
         raise HTTPException(status_code=503, detail="Missing server configuration: FAL_KEY. Set FAL_KEY in the server environment.")
+    rate_limit.enforce(request, "tools", settings.tool_limit_per_hour, daily_budget=settings.paid_requests_per_day if spec.needs_fal else None)
 
     form = await request.form(max_files=settings.max_collage_images + 2, max_fields=10)
     try:

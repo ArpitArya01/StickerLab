@@ -137,6 +137,12 @@ npm start
 | `IMAGE_RETRIES` | `2` | Retry attempts for transient FLUX.1 requests |
 | `MAX_PROMPT_LENGTH` | `3000` | Maximum prompt length |
 | `OUTPUTS_DIR` | `outputs` | Generated files directory |
+| `GENERATION_LIMIT_PER_HOUR` | `10` | Sticker packs, single stickers, retries and regenerations one visitor (IP address) may start per hour |
+| `TOOL_LIMIT_PER_HOUR` | `20` | Photo tool runs one visitor may start per hour |
+| `STICKER_SAVE_LIMIT_PER_HOUR` | `120` | Edited stickers one visitor may save per hour |
+| `PAID_REQUESTS_PER_DAY` | `300` | Paid image requests the whole site may make per day, for all visitors together. Caps the worst-case bill |
+
+Set any limit to `0` to turn it off. Over a limit, the API answers `429` with a `Retry-After` header and a message the UI shows. Counts are kept in memory, so they reset when the server restarts, and each server process counts on its own. The visitor's address is read from `X-Forwarded-For` (set by the website's proxy), which someone calling the API directly can fake; the daily site limit still applies to them.
 
 `CLOUDFLARE_STEPS` is retained only for compatibility with older `.env` files; it is not sent to FLUX.1 Schnell. FLUX.2 Klein uses its fixed inference configuration and does not accept a `steps` argument.
 
