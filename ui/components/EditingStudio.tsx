@@ -1585,10 +1585,12 @@ export default function EditingStudio({ editVersion, onLeave }: EditingStudioPro
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      // Keep the full error in the console; the toast shows its message so the real cause is visible.
+      console.error("AI background removal failed:", error);
       showToast(
-        /fetch|network|load|404/i.test(message)
-          ? "The AI model could not be loaded. In the ui folder run: npm run models:download"
-          : `The AI background remover could not process this image. ${message}`,
+        /failed to fetch|network|404/i.test(message)
+          ? `The AI model could not be loaded: ${message}`
+          : `The AI background remover could not process this image: ${message}`,
       );
     } finally {
       setWorking(false);
