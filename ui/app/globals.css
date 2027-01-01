@@ -1019,6 +1019,8 @@ body.editor-fullscreen .ed-kicker { margin-bottom: 10px; }
 .tool-size-line.is-warning { background: #fff0ed; color: #a44735; }
 .tool-note { margin: -8px 0 0; padding: 10px 12px; border-radius: 10px; background: #fff8e1; color: #7a5a12; font-size: 12px; line-height: 1.5; }
 .tool-result-working small { color: var(--muted); font-size: 12px; }
+/* Half the width of the result box; the canvas fills this square. */
+.tool-loader { width: 50%; aspect-ratio: 1; }
 
 /* Mask painter (Object Remover) */
 .mask-stage { position: relative; display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-sunken); user-select: none; }

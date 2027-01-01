@@ -209,7 +209,7 @@ export default function ToolPage({ slug }: { slug: string }) {
               )}
               {state.phase === "working" && (
                 <div className="tool-result-working">
-                  <PathfinderLoader label="Working" />
+                  <div className="tool-loader"><PathfinderLoader label="Working" /></div>
                   <p>{state.message}</p>
                   {tool.usesAi && <small>AI tools can take a minute or two.</small>}
                   <button type="button" className="text-link" onClick={reset}>Start over</button>
