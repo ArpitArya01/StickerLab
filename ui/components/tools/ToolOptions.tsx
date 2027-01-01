@@ -53,7 +53,7 @@ const FIELDS: Record<string, OptionField[]> = {
   ],
   logo: [
     { kind: "text", key: "name", label: "Business name", placeholder: "Sunny Bakery", minLength: 1, maxLength: 40, required: true },
-    { kind: "text", key: "about", label: "What the business does (optional)", placeholder: "Fresh bread and cakes, baked daily", maxLength: 150 },
+    { kind: "textarea", key: "about", label: "Describe your business (optional)", placeholder: "Fresh bread and cakes, baked daily. Family owned, warm and friendly.", maxLength: 500, hint: "The logos are made from this description." },
     {
       kind: "choice",
       key: "style",
@@ -68,6 +68,7 @@ const FIELDS: Record<string, OptionField[]> = {
       ],
     },
     { kind: "color", key: "color", label: "Main color (optional)" },
+    { kind: "textarea", key: "specifications", label: "Specifications (optional)", placeholder: "Include a wheat icon, round badge shape, no gradients", maxLength: 500, hint: "Anything the logo must have or avoid." },
   ],
   collage: [
     {
@@ -218,6 +219,7 @@ export default function ToolOptions({ slug, values, disabled, onChange }: Props)
             ) : (
               <input {...common} className="tool-input" type="text" onChange={(event) => set(field.key, event.target.value)} />
             )}
+            {field.hint && <small className="tool-hint">{field.hint}</small>}
             <small className="tool-hint tool-count">{value.length} / {field.maxLength}</small>
           </div>
         );

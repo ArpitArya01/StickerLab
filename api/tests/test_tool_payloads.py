@@ -124,6 +124,18 @@ def test_logo_cleans_the_name_and_builds_the_prompt():
     assert prompt.startswith('A friendly, playful, rounded, colorful logo for a business called "Sunny Bakery".')
     assert "The business: Fresh bread daily." in prompt
     assert "Main color: #ff7a00." in prompt
+    assert "Follow these specifications" not in prompt
+
+
+def test_logo_adds_specifications_to_the_prompt():
+    prompt = logo.build_prompt(logo.LogoOptions(name="Sunny", specifications="round badge, no gradients"))
+    assert "Follow these specifications: round badge, no gradients." in prompt
+
+
+def test_logo_does_not_double_the_final_period():
+    prompt = logo.build_prompt(logo.LogoOptions(name="Sunny", about="We bake bread.", specifications="Round badge.\nNo gradients!"))
+    assert "The business: We bake bread. The logo" in prompt
+    assert "Follow these specifications: Round badge. No gradients! Flat" in prompt
 
 
 def test_logo_leaves_out_empty_fields():
@@ -131,7 +143,7 @@ def test_logo_leaves_out_empty_fields():
     assert "The business:" not in prompt and "Main color" not in prompt
 
 
-@pytest.mark.parametrize("options", [{}, {"name": ""}, {"name": "x" * 41}, {"name": "A", "about": "x" * 151}, {"name": "A", "color": "orange"}])
+@pytest.mark.parametrize("options", [{}, {"name": ""}, {"name": "x" * 41}, {"name": "A", "about": "x" * 501}, {"name": "A", "specifications": "x" * 501}, {"name": "A", "color": "orange"}])
 def test_logo_rejects_bad_options(options):
     with pytest.raises(ValidationError):
         logo.LogoOptions.model_validate(options)
