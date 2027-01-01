@@ -2,11 +2,11 @@
 
 import { useEffect, useRef } from "react";
 
-const COLS = 16;
-const ROWS = 16;
+const COLS = 25;
+const ROWS = 25;
 const TOTAL = COLS * ROWS;
-const CELL = 10;
-const GAP = 2;
+const CELL = 5;
+const GAP = 0.4;
 const SIZE = COLS * (CELL + GAP) + GAP;
 
 const COLORS = {
@@ -114,8 +114,9 @@ export default function PathfinderLoader({ label = "Finding path" }: { label?: s
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = SIZE * dpr;
-    canvas.height = SIZE * dpr;
+    // SIZE can be fractional (135.4); round up so the last column is not cut off.
+    canvas.width = Math.ceil(SIZE * dpr);
+    canvas.height = Math.ceil(SIZE * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -123,7 +124,8 @@ export default function PathfinderLoader({ label = "Finding path" }: { label?: s
 
     const paint = (i: number, color: string, glow = false) => {
       const [x, y] = xy(i);
-      ctx.clearRect(GAP + x * (CELL + GAP) - 1, GAP + y * (CELL + GAP) - 1, CELL + 2, CELL + 2);
+      // Clear half the gap around the cell too, but never into the next cell.
+      ctx.clearRect(GAP / 2 + x * (CELL + GAP), GAP / 2 + y * (CELL + GAP), CELL + GAP, CELL + GAP);
       ctx.shadowBlur = glow ? 7 : 0;
       ctx.shadowColor = color;
       ctx.fillStyle = color;
